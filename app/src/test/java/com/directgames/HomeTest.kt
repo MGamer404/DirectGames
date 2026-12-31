@@ -290,6 +290,13 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("DOWNLOADS").performClick(); rule.waitForIdle(); shot("xmb-downloads")
             rule.onNodeWithText("FRIENDS").performClick(); rule.waitForIdle(); shot("xmb-friends")
             rule.onNodeWithContentDescription("Home").performClick(); rule.waitForIdle()
+            // A text box brings the XMB keyboard; its keys type into it.
+            rule.onNodeWithText("Search").performClick(); rule.waitForIdle()
+            rule.onNode(hasSetTextAction()).performClick(); rule.waitForIdle(); shot("xmb-keyboard")
+            for (k in listOf("q", "w")) { rule.onNodeWithText(k).performTouchInput { down(center); up() }; rule.waitForIdle() }
+            rule.onNode(hasSetTextAction()).assert(hasText("qw", substring = true))
+            shot("xmb-keyboard-typed")
+            press(android.view.KeyEvent.KEYCODE_BACK); press(android.view.KeyEvent.KEYCODE_BACK); rule.waitForIdle()
             rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle(); shot("xmb-settings")
             rule.onNodeWithText("Theme").assertExists()
             rule.onNodeWithText("Orientation").assertDoesNotExist()
