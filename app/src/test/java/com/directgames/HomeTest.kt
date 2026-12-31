@@ -565,6 +565,8 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             // The switch is off until its user wants it; then Play asks. EA goes first where both are found.
             for (s in listOf("EA", "Ubisoft")) {
                 scene.moveToState(androidx.lifecycle.Lifecycle.State.STARTED); scene.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); rule.waitForIdle()
+                // The list is read again off the main thread.
+                Thread.sleep(300); rule.waitForIdle()
                 rule.onNodeWithText("Options").performClick(); rule.waitForIdle()
                 rule.onNodeWithText("$s sign-in").performScrollTo().performClick(); rule.waitForIdle(); shot("sign-in-$s")
                 assertTrue(Library.load().first { it.id == "g1" }.account)
@@ -588,6 +590,8 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             val plain = File(Paths.files, "crew/plain/b.exe").apply { parentFile!!.mkdirs(); writeText("x") }
             Library.change("g1") { it.copy(exe = plain.path, account = false) }
             scene.moveToState(androidx.lifecycle.Lifecycle.State.STARTED); scene.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); rule.waitForIdle()
+            // The list is read again off the main thread.
+            Thread.sleep(300); rule.waitForIdle()
             rule.onNodeWithText("Options").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Start options").assertExists()
             for (s in listOf("EA", "Ubisoft")) rule.onNodeWithText("$s sign-in").assertDoesNotExist()
