@@ -28,8 +28,8 @@ internal class XmbSlide(start: Float) {
     var at by mutableFloatStateOf(start)
     /** A finger has it. */
     var dragged by mutableStateOf(false)
-    /** The pixels a finger travels from one end to the other; known once the sheet is laid out. */
-    var way = 0f
+    /** The pixels a finger travels from one end to the other; known once the sheet is laid out. A state: what is drawn by it follows it. */
+    var way by mutableFloatStateOf(0f)
     // Of the finger that is down: where it came down, whether a list has moved under it, whether the sheet has.
     var from = 0f
     var scrolled = false
@@ -130,12 +130,13 @@ internal fun XmbSheet(slide: XmbSlide, page: Int, below: Int, held: Boolean, onP
         // The words stand 41 pixels above the lower edge on Home, and 7 below the bar over a page.
         val way = with(LocalDensity.current) { (maxHeight - m.dp(41) - m.dp(66) - m.dp(7)).toPx() }
         SideEffect { slide.way = way }
-        if (page == 0 || atHome) Box(Modifier.fillMaxSize().graphicsLayer { translationY = -slide.at * way }) {
+        if (page == 0 || atHome) Box(Modifier.fillMaxSize().graphicsLayer { translationY = -slide.at * slide.way }) {
             CompositionLocalProvider(LocalBystander provides (page != 0)) { home() }
         }
-        if (page != 0 || atPage) Box(Modifier.fillMaxSize().padding(top = m.dp(73)).graphicsLayer { translationY = (1f - slide.at) * way; alpha = (slide.at * 6f).coerceAtMost(1f) }) {
+        if (page != 0 || atPage) Box(Modifier.fillMaxSize().padding(top = m.dp(73)).graphicsLayer { translationY = (1f - slide.at) * slide.way; alpha = (slide.at * 6f).coerceAtMost(1f) }) {
             CompositionLocalProvider(LocalBystander provides (page == 0)) { pulled(pull) }
         }
-        if (page != 0 || !held) XmbRail(if (half) pull else null, below, Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = m.dp(7)).graphicsLayer { translationY = (1f - slide.at) * way }, onPage)
+        // Laid out from the foot, where Home has it: nothing measured is needed to stand right there.
+        if (page != 0 || !held) XmbRail(if (half) pull else null, below, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = m.dp(41)).graphicsLayer { translationY = -slide.at * slide.way }, onPage)
     }
 }
