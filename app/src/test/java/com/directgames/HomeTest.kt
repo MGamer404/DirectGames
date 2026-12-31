@@ -292,6 +292,26 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Steam").performClick(); rule.waitForIdle(); shot("xmb-store")
             rule.onNodeWithContentDescription("Portal 2").assertExists()
             rule.onNodeWithText("Steam · 3").assertExists()
+            // Another kept account can take this one's place.
+            val accounts = com.directgames.stores.SteamAccounts
+            val (keeps, swaps, keep) = Triple(accounts.kept, accounts.swap, accounts.saved)
+            val name = Shelf.name
+            val (had, called) = Shelf.owned[StoreId.STEAM]!! to Shelf.accounts[StoreId.STEAM]!!
+            var on = org.json.JSONObject("""{"id":"1","token":"a","persona":"player"}""")
+            accounts.kept = { on }; accounts.swap = { on = it }; Shelf.name = { on.optString("persona").ifEmpty { null } }
+            accounts.saved = com.directgames.stores.Vault("steam-accounts-test", object : com.directgames.stores.Vault.Seal { override fun close(open: ByteArray) = open; override fun open(closed: ByteArray) = closed })
+            accounts.saved.write(org.json.JSONObject("""{"2":{"id":"2","token":"b","persona":"Second one"}}"""))
+            try {
+                rule.onNodeWithText("⇄  player").performClick()
+                rule.waitUntil(5_000) { rule.onAllNodesWithText("Second one").fetchSemanticsNodes().isNotEmpty() }; shot("xmb-accounts")
+                rule.onNodeWithText("Second one").performClick()
+                rule.waitUntil(5_000) { on.optString("id") == "2" && com.directgames.stores.Shelf.accounts[StoreId.STEAM] == "Second one" }
+                assertEquals(setOf("1", "2"), accounts.saved.read().keys().asSequence().toSet())
+                rule.waitForIdle()
+                // And back, for what follows.
+                scene.onActivity { accounts.use("1") }; rule.waitForIdle()
+            } finally { accounts.kept = keeps; accounts.swap = swaps; accounts.saved = keep; Shelf.name = name; Shelf.owned[StoreId.STEAM] = had; Shelf.accounts[StoreId.STEAM] = called; Shelf.problems.remove(StoreId.STEAM) }
+            rule.waitForIdle()
             rule.onNodeWithText("‹  Back").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Steam · 3").assertDoesNotExist()
             // What is loading is a card with its buttons.

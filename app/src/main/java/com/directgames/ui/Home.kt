@@ -192,7 +192,12 @@ fun Home(activity: MainActivity) {
     fun asks(g: GameEntry) = if (Ea.on(g)) StoreId.EA else if (Ubisoft.on(g)) StoreId.UBISOFT else if (Rockstar.on(g)) StoreId.ROCKSTAR else null
     fun signed(g: GameEntry, s: StoreId) { if (s == StoreId.ROCKSTAR && (BattlEye.asks(g) || g.battleye != true && Rockstar.way(g.origin!!).isEmpty())) starting = g else GameActivity.open(activity, g) }
     /** [agreed]: the user has just said yes to what Easy Anti-Cheat needs; it is fetched with the start. */
+    // A Steam game of another kept account: asked first, once.
+    var borrowed by remember { mutableStateOf<Pair<GameEntry, com.directgames.stores.SteamAccounts.Account>?>(null) }
+    val asked = remember { mutableSetOf<String>() }
     fun play(g: GameEntry, agreed: Boolean = false) {
+        val other = g.origin?.takeIf { it.store == StoreId.STEAM && g.exe.isNotEmpty() && g.id !in asked }?.let { runCatching { com.directgames.stores.SteamAccounts.otherOwner(it.app) }.getOrNull() }
+        if (other != null) { borrowed = g to other; return }
         when {
             !agreed && g.main != "Stream" && EasyAntiCheat.asks(g) -> guarded = g
             g.main == "Stream" -> stream(g)
@@ -281,6 +286,8 @@ fun Home(activity: MainActivity) {
     if (updating) UpdateSheet(activity, { updating = false }) { updating = false; loading = true }
     if (friends) FriendsSheet { friends = false }
     if (connection) ConnectionSheet { connection = false }
+    if (steamSwitcher) SteamAccountsSheet(activity) { steamSwitcher = false }
+    borrowed?.let { (g, owner) -> OtherAccountSheet(activity, g, owner, { borrowed = null }) { asked += g.id; play(g) } }
     waiting?.let { g -> val s = asks(g)!!; SignInSheet(activity, s, { waiting = null }) { waiting = null; signer.launch(Dispatchers.IO) { Shelf.signedIn(s) }; signed(g, s) } }
     if (searching && page == RETRO) TextSheet("Search", retros, { searching = false }) { retros = it; searching = false }
     else if (searching && page == RECOMPS) TextSheet("Search", if (portView.only == null) ports else "", { searching = false }) { ports = it; portView.only = null; searching = false }

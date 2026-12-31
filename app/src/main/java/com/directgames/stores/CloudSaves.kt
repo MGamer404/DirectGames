@@ -35,6 +35,8 @@ object CloudSaves {
         fun from(s: StoreId): JSONObject {
             // What was seen in one cloud says nothing about another.
             if (read(g).optString("seenAt", g.origin!!.store.name) != s.name) write(g) { remove("seen") }
+            // Nor what was seen with another Steam account: then the user is asked rather than one side overwritten.
+            if (s == StoreId.STEAM) SteamAccounts.current().takeIf { it.isNotEmpty() }?.let { me -> write(g) { if (optString("seenBy", me) != me) remove("seen"); put("seenBy", me) } }
             return Shelf.store(s).ask(what, Launch.args(g).put("seen", read(g).opt("seen")), "saves") as JSONObject
         }
         var r = from(at)

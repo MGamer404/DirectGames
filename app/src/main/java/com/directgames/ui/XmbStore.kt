@@ -79,6 +79,7 @@ internal fun XmbStoreGrid(store: StoreId, library: List<GameEntry>, covered: Boo
                     if (search.isEmpty()) searching = true else search = ""
                 }
                 Row(Modifier.align(Alignment.CenterEnd), Arrangement.spacedBy(m.dp(20)), Alignment.CenterVertically) {
+                    if (store == StoreId.STEAM) Chip(Modifier.widthIn(max = m.dp(360)), "⇄  " + (Shelf.accounts[store] ?: ""), onClick = { steamSwitcher = true })
                     Text("${store.short} · ${games.size}", color = Color.White, maxLines = 1, fontSize = m.sp(28), style = MaterialTheme.typography.titleMedium)
                     Chip(Modifier, Words.of("Options"), onClick = { managing = true })
                 }
@@ -141,6 +142,7 @@ private fun StoreAccount(store: StoreId, onClose: () -> Unit, onSignedOut: () ->
         Shelf.accounts[store]?.let { Line(it) {} }
         if (store == StoreId.STEAM || store == StoreId.GOG) Line("Friends") { friends = true }
         if (store == StoreId.STEAM) Line("Connection") { connection = true }
+        if (store == StoreId.STEAM) Line("Change account") { onClose(); steamSwitcher = true }
         Line("Refresh") { onClose(); scope.launch(Dispatchers.IO) { Shelf.refresh(store) } }
         Line("Sign out", warn = true) { onClose(); onSignedOut(); scope.launch(Dispatchers.IO) { Shelf.signOut(store) } }
     }

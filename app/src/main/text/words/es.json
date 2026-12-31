@@ -1140,5 +1140,15 @@
 "Pick one game's .exe file": "Pick one game's .exe file",
 "A folder that holds a Mac game": "A folder that holds a Mac game",
 "A Mac game's disk image": "A Mac game's disk image",
-"A game installed on this phone": "A game installed on this phone"
+"A game installed on this phone": "A game installed on this phone",
+"Change account": "Change account",
+"Add account": "Add account",
+"Steam accounts": "Steam accounts",
+"In use": "In use",
+"Remove an account": "Remove an account",
+"Switch account and launch": "Switch account and launch",
+"Launch anyway": "Launch anyway",
+"Use {}": "Use {}",
+"Finish downloads and close games first": "Finish downloads and close games first",
+"This game belongs to {}, another of your Steam accounts.": "This game belongs to {}, another of your Steam accounts."
 }

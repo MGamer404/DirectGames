@@ -64,7 +64,10 @@ private fun CountFriends() {
         onDispose { Engine.listeners -= l }
     }
     val life = LocalLifecycleOwner.current
-    LaunchedEffect(steam, news, life) {
+    val who = Shelf.accounts[StoreId.STEAM]
+    // Another account has other friends.
+    LaunchedEffect(who) { friendsOnline = 0 }
+    LaunchedEffect(steam, news, life, who) {
         if (steam != "online" && steam != "game") { if (steam != "connecting") friendsOnline = 0; return@LaunchedEffect }
         life.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
