@@ -74,10 +74,10 @@ fun AddGame(onClose: () -> Unit, onAdded: () -> Unit) {
         else -> Sheet("Add game", onClose) {
             if (Xmb.on) XmbTiles(buildList {
                 add(XmbTile(R.drawable.folder, "Games folder", "Find every game in a folder") { mode = 1 })
-                add(XmbTile(R.drawable.program, "Game .exe", "Pick one game's .exe file") { mode = 2 })
+                add(XmbTile(R.drawable.file, "Game .exe", "Pick one game's .exe file") { mode = 2 })
                 if (Mac.supported) add(XmbTile(R.drawable.folder, "Mac game (folder)", "A folder that holds a Mac game") { mode = 1 })
                 if (Mac.supported) add(XmbTile(R.drawable.program, "Mac game (.dmg)", "A Mac game's disk image") { mode = 4 })
-                add(XmbTile(R.drawable.android_game, "Android game", "A game installed on this phone") { mode = 3 })
+                add(XmbTile(R.drawable.android_head, "Android game", "A game installed on this phone") { mode = 3 })
             }) else {
             Line("Games folder", icon = { Drawn(R.drawable.folder) }) { mode = 1 }
             Line("Game .exe", icon = { Drawn(R.drawable.program) }) { mode = 2 }
