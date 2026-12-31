@@ -176,6 +176,14 @@ class CoreTest {
         assertEquals(emptyList<File>(), Runner.microsoftPads(null))
     }
 
+    @Test fun `every folder of a game gets Wine's sign that capitals do not count`() {
+        val d = temp.newFolder("signs")
+        File(d, "Content/PC").mkdirs(); File(d, "Build").mkdirs(); File(d, "Content/PC/a.ini").writeText("x")
+        Runner.ignoreCapitals(d); Runner.ignoreCapitals(d)
+        for (f in listOf("", "Content", "Content/PC", "Build")) assertTrue(f, File(d, "$f/.ciopfs").let { it.isFile && it.length() == 0L })
+        assertFalse(File(d, "Content/PC/a.ini/.ciopfs").exists())
+    }
+
     @Test fun `mod loaders beside a game are found`() {
         val d = temp.newFolder("mods")
         assertEquals(emptyList<String>(), Runner.besideGame(d)); assertEquals(emptyList<String>(), Runner.besideGame(null))

@@ -68,8 +68,8 @@ pub fn matches(pattern: &str, name: &str) -> bool {
 
 fn belongs(place: &Place, below: &str) -> bool {
     if !place.deep && below.contains('/') { return false; }
-    // Steam's own note, new at every start; a save it is not.
-    if below.rsplit('/').next().is_some_and(|n| n.eq_ignore_ascii_case("steam_autocloud.vdf")) { return false; }
+    // Steam's own note, new at every start, and the app's sign for Wine (Runner.ignoreCapitals); saves they are not.
+    if below.rsplit('/').next().is_some_and(|n| n.eq_ignore_ascii_case("steam_autocloud.vdf") || n == ".ciopfs") { return false; }
     if place.only.as_ref().is_some_and(|r| !r.wants(&format!("{}{below}", place.name))) { return false; }
     place.patterns.is_empty() || place.patterns.iter().any(|p| *p == "*" || *p == "*.*" || matches(p, below.rsplit('/').next().unwrap_or(below)))
 }
