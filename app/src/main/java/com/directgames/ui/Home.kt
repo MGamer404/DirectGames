@@ -242,7 +242,7 @@ fun Home(activity: MainActivity) {
                 if (page == 0 && !Xmb.on) Filters(filters, filter, search, if (search.isEmpty() && filter == INSTALLED) own else list.size, kind, kinds.mapValues { it.value.size }, modifier, { kind = it; Settings.xbox = it; shown = null }, { filter(it) }, { connection = true }, { layouts = true }, { if (search.isEmpty()) searching = true else search = "" })
             }
             // The XMB places its bar and Home from the screen's own edges; its other pages keep clear of the camera.
-            Column(Modifier.fillMaxSize().then(if (Xmb.on) Modifier else Modifier.safeDrawingPadding())) {
+            Column(Modifier.fillMaxSize().then(if (Xmb.on) Modifier else Modifier.safeDrawingPadding()).pullHome(Xmb.on && page in XMB_PULL) { page = 0 }) {
                 if (Xmb.on) XmbTopBar(page, { page = it }) {
                     UpdatePill(false, { updating = true }) { loading = true }
                     DownloadPill { loading = true }

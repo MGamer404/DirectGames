@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Shader
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -298,6 +299,11 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.waitUntil(30_000) { rule.onAllNodesWithContentDescription("2 friends online", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText("STORES").performClick(); rule.waitForIdle(); shot("xmb-stores")
             rule.onNodeWithText("Rockstar Games", substring = true).assertExists()
+            // A finger pushing down goes back to the games.
+            fun pushDown() { rule.onRoot().performTouchInput { swipe(Offset(centerX, height * 0.35f), Offset(centerX, height * 0.85f), 300) }; rule.waitForIdle() }
+            pushDown()
+            rule.onNodeWithText("Rockstar Games", substring = true).assertDoesNotExist()
+            rule.onNodeWithText("STORES").performClick(); rule.waitForIdle()
             // A signed-in store opens the grid of what it sells; a game in it opens its page.
             rule.onNodeWithText("Steam").performClick(); rule.waitForIdle(); shot("xmb-store")
             rule.onNodeWithContentDescription("Portal 2").assertExists()
@@ -359,12 +365,19 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("DOWNLOADS").performClick(); rule.waitForIdle(); shot("xmb-downloads")
             rule.onNodeWithText("Take off the list").assertExists()
             rule.onNodeWithText("FRIENDS").performClick(); rule.waitForIdle(); shot("xmb-friends")
+            pushDown()
+            rule.onNodeWithContentDescription("DiRT Showdown").assertExists()
+            rule.onNodeWithText("FRIENDS").performClick(); rule.waitForIdle()
             rule.onNodeWithContentDescription("Home").performClick(); rule.waitForIdle()
             // A pop-up is closed from its foot; adding a game offers tiles.
             // Adding a game asks for all files first; the test machine has no storage of its own to ask about.
             org.robolectric.shadows.ShadowEnvironment.addExternalDir("sd")
             scene.onActivity { org.robolectric.Shadows.shadowOf(it.getSystemService(android.app.AppOpsManager::class.java)).setMode("android:manage_external_storage", it.applicationInfo.uid, it.packageName, android.app.AppOpsManager.MODE_ALLOWED) }
             rule.onNodeWithText("Add Game").performClick(); rule.waitForIdle(); shot("xmb-add")
+            rule.onNodeWithText("Pick one game's .exe file").assertExists()
+            // Neither a tap nor a swipe beside it takes it away.
+            rule.onAllNodes(isRoot()).onLast().performTouchInput { click(Offset(5f, 5f)) }; rule.waitForIdle()
+            rule.onAllNodes(isRoot()).onLast().performTouchInput { swipe(Offset(5f, 5f), Offset(5f, height - 5f), 300) }; rule.waitForIdle()
             rule.onNodeWithText("Pick one game's .exe file").assertExists()
             rule.onNodeWithText("Cancel").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Pick one game's .exe file").assertDoesNotExist()
