@@ -352,7 +352,9 @@ private fun EngineTab(c: Console, core: Core, changed: () -> Unit) {
 
 /** One game: its engine, its cover, its file. */
 @Composable
-private fun RetroOptions(g: RetroGame, onClose: () -> Unit, onPlay: () -> Unit, onConsole: () -> Unit) {
+internal fun RetroOptions(g: RetroGame, onClose: () -> Unit, onPlay: () -> Unit, onConsole: () -> Unit) {
+    var art by remember { mutableStateOf(false) }
+    if (art) { RetroArtSheet(g) { art = false }; return }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
@@ -366,8 +368,10 @@ private fun RetroOptions(g: RetroGame, onClose: () -> Unit, onPlay: () -> Unit, 
             if (c.cores.size > 1) Pick("Engine", listOf(Option(Words.of("As for {}", c.short) + " (${RetroGames.core(c).title})", "")) + c.cores.map { Option(Consoles.cores.getValue(it).title, it) }, RetroGames.value(g.id, "core").orEmpty(), core.title) { RetroGames.core(g.id, it.ifEmpty { null }); version++ }
             Line("Settings for {}".let { Words.of(it, c.title) }) { onClose(); onConsole() }
             if (RetroGames.settings(g.id, core).isNotEmpty()) Line("Own settings of this game", "Remove", warn = true) { RetroGames.reset(g.id, core); version++ }
-            Line("Choose a cover") { picture = true }
-            Line("Find the cover again") { g.cover.delete(); RetroGames.art++; scope.launch(Dispatchers.IO) { val ok = runCatching { RetroArt.find(g) }.getOrDefault(false); if (ok) RetroGames.art++; withContext(Dispatchers.Main) { if (!ok) Toast.makeText(context, Words.of("No cover found"), Toast.LENGTH_SHORT).show() } } }
+            // The XMB Home shows more than a cover, chosen as for any game.
+            if (Xmb.on) Line("Artwork") { art = true }
+            if (!Xmb.on) Line("Choose a cover") { picture = true }
+            if (!Xmb.on) Line("Find the cover again") { g.cover.delete(); RetroGames.art++; scope.launch(Dispatchers.IO) { val ok = runCatching { RetroArt.find(g) }.getOrDefault(false); if (ok) RetroGames.art++; withContext(Dispatchers.Main) { if (!ok) Toast.makeText(context, Words.of("No cover found"), Toast.LENGTH_SHORT).show() } } }
             ShareLog(com.directgames.core.Logs.of(g.name, g.id, g.system.title))
             Line("File", note = g.file) {}
             if (g.discs.size > 1) Line("Discs", "${g.discs.size}") {}

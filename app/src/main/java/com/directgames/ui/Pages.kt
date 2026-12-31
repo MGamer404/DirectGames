@@ -668,7 +668,7 @@ private fun MacOptions(activity: MainActivity, game: GameEntry, rates: List<Floa
 }
 
 @Composable
-private fun ArtLines(game: GameEntry, open: (String) -> Unit) {
+internal fun ArtLines(game: GameEntry, open: (String) -> Unit) {
     Line("Game", game.title ?: "Not found") { open("match") }
     // The XMB look knows three still pictures and no trailer; DirectGames' own has a logo instead of the wide cover.
     for (s in Slot.entries - if (Xmb.on) Slot.LOGO else Slot.WIDE) Line(s.title, if (s in game.ownArt) (if (Artwork.file(game, s).isFile) "Own" else "None") else if (Artwork.file(game, s).isFile) "Automatic" else "Not found") { open(s.name) }

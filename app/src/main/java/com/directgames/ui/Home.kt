@@ -130,7 +130,18 @@ fun Home(activity: MainActivity) {
     val clouds = remember(owned) { owned[StoreId.XBOX.ordinal].orEmpty().filter { it.cloud != null }.map(Shelf::id).toSet() }
     // The XMB Home holds what is installed or was added, and pinned streams.
     // A game just added stands first, as if it had just been played.
-    val shelf = remember(mine, search) { mine.filter { (it.here || it.streamed) && (search.isBlank() || it.name.contains(search.trim(), true)) }.sortedByDescending { maxOf(it.lastPlayed, it.added) } }
+    // Old consoles' games join once they have been played.
+    var played by remember { mutableStateOf<List<GameEntry>>(emptyList()) }
+    var taken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(visits, taken) {
+        if (Xmb.on) played = withContext(Dispatchers.IO) { runCatching { com.directgames.retro.RetroGames.open(activity); com.directgames.retro.RetroHome.shown() }.getOrDefault(emptyList()) }
+    }
+    val shelf = remember(mine, played, search) {
+        (mine.filter { it.here || it.streamed } + if (Xmb.on) played else emptyList()).filter { search.isBlank() || it.name.contains(search.trim(), true) }
+            .sortedByDescending { if (it.retro != null) it.lastPlayed else maxOf(it.lastPlayed, it.added) }
+    }
+    var retroOptions by remember { mutableStateOf<com.directgames.retro.RetroGame?>(null) }
+    var retroArt by remember { mutableStateOf<com.directgames.retro.RetroGame?>(null) }
     val cycle by activity.cycle
     var cycled by remember { mutableIntStateOf(cycle) }
     LaunchedEffect(cycle) { if (cycle != cycled) { cycled = cycle; if (page == 0) { if (Xmb.on) searching = true else filter(filters[(filters.indexOf(filter) + 1) % filters.size]) } } }
@@ -175,10 +186,10 @@ fun Home(activity: MainActivity) {
     // A game's page says whether there is a port of it, from what was read before: nobody loads lists he has never asked for.
     LaunchedEffect(details) { if (details != null && Ports.list.isEmpty()) Ports.refresh(offline = true) }
     // Finds the art of games that have none yet, one game after the other.
-    LaunchedEffect(games.map { it.id }.toSet(), visits) {
-        for (g in games.filter { Artwork.due(it) }) {
+    LaunchedEffect(games.map { it.id }.toSet(), played.map { it.id }.toSet(), visits) {
+        for (g in (games + played).filter { Artwork.due(it) }) {
             if (runCatching { Artwork.find(g) }.onFailure { if (it is CancellationException) throw it; android.util.Log.w("DirectGames", "art for ${g.name}", it) }.isFailure) break
-            reload()
+            if (g.retro != null) taken++ else reload()
         }
     }
     BackHandler(page != 0) { page = 0 }
@@ -202,6 +213,11 @@ fun Home(activity: MainActivity) {
     /** [agreed]: the user has just said yes to what Easy Anti-Cheat needs; it is fetched with the start. */
     fun play(g: GameEntry, agreed: Boolean = false) {
         when {
+            g.retro != null -> com.directgames.retro.RetroHome.game(g).let { r ->
+                if (r == null) Toast.makeText(activity, Words.of("{} is no longer installed", g.name), Toast.LENGTH_LONG).show()
+                else if (com.directgames.retro.RetroGames.missing(r.system).isNotEmpty()) Toast.makeText(activity, Words.of("BIOS missing"), Toast.LENGTH_LONG).show()
+                else com.directgames.retro.RetroScreen.open(activity, r)
+            }
             !agreed && g.main != "Stream" && EasyAntiCheat.asks(g) -> guarded = g
             g.main == "Stream" -> stream(g)
             g.app != null && g.shortcut == null && PortSaves.of(g.app) != null -> PortPlay.start(g.name, g.app)
@@ -246,8 +262,13 @@ fun Home(activity: MainActivity) {
                 Box(Modifier.weight(1f).fillMaxWidth().then(if (Xmb.on && page != 0) Modifier.safeDrawingPadding() else Modifier).graphicsLayer { translationY = rise.value * size.height * 0.35f; alpha = 1f - rise.value * 0.6f }) {
                     when (page) {
                         0 -> if (Xmb.on) XmbHome(shelf, front, search, opened, { opened = it }, below, { page = it }, HomeDoes(
-                            { shown = it.id }, { play(it) }, { details = it.id }, { optionsAt = ""; options = it },
-                            { optionsAt = "art"; options = it }, { optionsAt = "remove"; options = it }, { files { adding = true } }, { searching = true }, { search = "" },
+                            { shown = it.id }, { play(it) }, { details = it.id }, { if (it.retro != null) retroOptions = com.directgames.retro.RetroHome.game(it) else { optionsAt = ""; options = it } },
+                            { if (it.retro != null) retroArt = com.directgames.retro.RetroHome.game(it) else { optionsAt = "art"; options = it } },
+                            // A retro game only leaves Home; nothing of it is deleted.
+                            {
+                                if (it.retro != null) { com.directgames.retro.RetroHome.hide(it.id); taken++; Toast.makeText(activity, Words.of("Off Home until you play it again"), Toast.LENGTH_LONG).show() }
+                                else { optionsAt = "remove"; options = it }
+                            }, { files { adding = true } }, { searching = true }, { search = "" },
                         )) else key(filter, search, if (filter == StoreId.XBOX.name) kind else "", layout) {
                             val g = Games(list, own, front, wide, clouds, filter == ALL && search.isEmpty(), if (games.isEmpty() && filters.size == 1) "Add your first game" else "No games found", plays,
                                 { shown = it.id }, { files { adding = true } }, { play(it) }, { details = it.id }, { if (it.here) { optionsAt = ""; options = it } })
@@ -284,6 +305,8 @@ fun Home(activity: MainActivity) {
     port?.let { id -> Ports.list.firstOrNull { it.id == id }?.let { p -> PortSheet(activity, p, { files(it) }) { port = null } } }
     PortPlay.Question()
     options?.let { g -> GameOptions(activity, g, { options = null; reload() }, optionsAt) { files(it) } }
+    retroOptions?.let { r -> RetroOptions(r, { retroOptions = null; taken++ }, { com.directgames.retro.RetroScreen.open(activity, r) }) { page = RETRO } }
+    retroArt?.let { r -> RetroArtSheet(r) { retroArt = null; taken++ } }
     installing?.let { o -> InstallSheet(o) { installing = null } }
     if (loading) DownloadsSheet({ loading = false; updating = true }) { loading = false }
     if (updating) UpdateSheet(activity, { updating = false }) { updating = false; loading = true }

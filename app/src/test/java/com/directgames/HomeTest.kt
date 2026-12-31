@@ -271,6 +271,8 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         // The XMB look only runs in landscape; on the tall screen its rows overlap.
         org.junit.Assume.assumeTrue(name == "wide")
         Settings.language = "de"; Settings.xmb = true
+        // An old console's game that has been played stands on Home.
+        val retro = File(Paths.files, "retro/games.json").apply { parentFile!!.mkdirs(); writeText("""[{"id":"ct","console":"snes","name":"Chrono Trigger","file":"/x/Chrono Trigger.sfc","played":${System.currentTimeMillis()}}]""") }
         // Three friends on Steam, two of them there.
         val ask = com.directgames.ui.askStore
         com.directgames.ui.askStore = { store, what, args ->
@@ -280,6 +282,11 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         try {
             scene.close(); scene = ActivityScenario.launch(MainActivity::class.java); rule.waitForIdle(); shot("xmb-games")
             assertEquals("en", com.directgames.core.Words.language)
+            // Its choices are a PC game's, without a page of details.
+            rule.waitUntil(30_000) { rule.onAllNodesWithContentDescription("Chrono Trigger").fetchSemanticsNodes().isNotEmpty() }; shot("xmb-retro")
+            rule.onNodeWithContentDescription("Chrono Trigger").performClick(); rule.waitForIdle(); shot("xmb-retro-options")
+            rule.onNodeWithText("Artwork").assertExists(); rule.onNodeWithText("Details").assertDoesNotExist()
+            rule.onNodeWithText("Back").performClick(); rule.waitForIdle()
             // The Home: A on the chosen game brings its options, B takes them away.
             rule.onNodeWithContentDescription("DiRT Showdown").performClick(); rule.waitForIdle(); shot("xmb-options")
             rule.onNodeWithText("Artwork").assertExists()
@@ -378,6 +385,7 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         } finally {
             // A list left open by a failure here would lie over every test that follows.
             com.directgames.ui.steamSwitcher = false; com.directgames.ui.steamLibraries = false
+            retro.delete(); com.directgames.retro.RetroGames.open()
             com.directgames.ui.askStore = ask; Settings.language = ""; com.directgames.core.Words.take("en", "{}") }
     }
 
