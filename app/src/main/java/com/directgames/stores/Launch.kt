@@ -33,6 +33,8 @@ object Launch {
     /** Lets the store get everything ready; what it has to load first comes through [Engine.watch] ("start"). */
     fun prepare(game: GameEntry): Start {
         val asked = args(game)
+        // Not for the game's .exe on its own: there another app's offline copy may be what lets it run.
+        if (game.origin!!.store == StoreId.STEAM && game.origin.options["start"] != "exe") SteamLeftovers.putBack(place(game))
         if (game.origin!!.store == StoreId.STEAM && game.origin.options["start"] == "goldberg") SteamAccounts.goldberg(game.origin.app).let { (id, name) -> asked.getJSONObject("options").put("as_id", id).put("as_name", name) }
         val r = Shelf.store(game.origin.store).ask("prepare", asked, "start") as JSONObject
         fun strings(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }

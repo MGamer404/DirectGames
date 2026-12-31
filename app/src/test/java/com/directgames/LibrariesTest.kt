@@ -91,6 +91,25 @@ class LibrariesTest {
         assertEquals("retro-x", Library.retro().single().id)
     }
 
+    @Test fun `another app's offline copy of Steam's library gives way to the game's own`() {
+        val d = temp.newFolder("left")
+        fun put(path: String, text: String) = File(d, path).apply { parentFile!!.mkdirs(); writeText(text) }
+        val game = "MZ SteamAPI_Init"
+        val copy = "MZ SteamAPI_Init steam_settings GSE Saves"
+        put("steam_api64.dll", copy); put("steam_api64.dll.bak", game)
+        // Left alone: no original beside it, a mod's file, and a .bak that is itself a copy.
+        put("alone/steam_api.dll", copy)
+        put("mod/steam_api.dll", "MZ SteamAPI_Init something else"); put("mod/steam_api.dll.bak", game)
+        put("twice/steam_api.dll", copy); put("twice/steam_api.dll.bak", copy)
+        com.directgames.stores.SteamLeftovers.putBack(d)
+        com.directgames.stores.SteamLeftovers.putBack(d)
+        fun read(path: String) = File(d, path).takeIf { it.isFile }?.readText()
+        assertEquals(game, read("steam_api64.dll")); assertEquals(copy, read("steam_api64.dll.emulator")); assertNull(read("steam_api64.dll.bak"))
+        assertEquals(copy, read("alone/steam_api.dll"))
+        assertEquals("MZ SteamAPI_Init something else", read("mod/steam_api.dll")); assertEquals(game, read("mod/steam_api.dll.bak"))
+        assertEquals(copy, read("twice/steam_api.dll")); assertEquals(copy, read("twice/steam_api.dll.bak"))
+    }
+
     @Test fun `a folder inside a library means the library`() {
         val root = temp.newFolder("lib")
         File(root, "steamapps/common").mkdirs()
