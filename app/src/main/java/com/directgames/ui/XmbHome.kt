@@ -1,5 +1,6 @@
 package com.directgames.ui
 
+import com.directgames.retro.RetroHome
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
@@ -169,15 +170,15 @@ internal fun XmbHome(games: List<GameEntry>, front: GameEntry?, search: String, 
         if (open && g != null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(m.dp(299)).padding(start = edge)) {
             Column(Modifier.width(m.dp(432)).verticalScroll(rememberScrollState()), Arrangement.spacedBy(m.dp(8))) {
                 HomeLine(R.drawable.play, g.main, first, under = played(g)) { does.play(g) }
-                HomeLine(R.drawable.pencil, "Details") { does.details(g) }
-                if (g.here) {
+                if (g.retro == null) HomeLine(R.drawable.pencil, "Details") { does.details(g) }
+                if (g.here || g.retro != null) {
                     HomeLine(R.drawable.cog, "Options") { does.options(g) }
                     HomeLine(R.drawable.image, "Artwork") { does.artwork(g) }
                     HomeLine(R.drawable.bin, if (remember(g.id) { Downloads.ours(g) != null }) "Uninstall" else "Remove", warn = true) { does.remove(g) }
                 }
             }
             Column(Modifier, Arrangement.spacedBy(m.dp(14))) {
-                val kind = g.origin?.store?.short ?: if (g.app != null) "Android" else "Windows"
+                val kind = g.origin?.store?.short ?: if (g.app != null) "Android" else if (g.retro != null) RetroHome.game(g)?.system?.short ?: "Retro" else "Windows"
                 Text(kind.uppercase(), Modifier.background(if (g.app != null && g.origin == null) Color(0xFF34D399) else Color.White.copy(alpha = 0.16f), RoundedCornerShape(m.dp(8))).padding(horizontal = m.dp(14), vertical = m.dp(5)),
                     color = if (g.app != null && g.origin == null) Color(0xFF07240F) else Color.White, fontSize = m.sp(22), style = MaterialTheme.typography.labelLarge)
                 Text(played(g), color = Color.White, fontSize = m.sp(25), style = MaterialTheme.typography.bodyLarge.copy(shadow = OVER_ART))
@@ -216,6 +217,7 @@ internal fun BoxScope.HomeCard(g: GameEntry, wide: Boolean, /** The sign of wher
     when {
         g.origin != null -> Image(painterResource(g.origin.store.picture), null, place)
         g.app != null -> Image(painterResource(R.drawable.android_head), null, place, colorFilter = ColorFilter.tint(Color(0xFF3DDC84)))
+        g.retro != null -> Image(painterResource(R.drawable.gamepad), null, place, colorFilter = ColorFilter.tint(Color.White))
         else -> Image(painterResource(R.drawable.program), null, place, colorFilter = ColorFilter.tint(Color.White))
     }
 }

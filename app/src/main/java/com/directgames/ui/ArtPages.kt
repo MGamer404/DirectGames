@@ -61,7 +61,11 @@ fun ArtChooser(start: GameEntry, slot: Slot, onClose: () -> Unit, onChange: (Gam
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Line("Automatic", chosen = slot !in start.ownArt) {
-                        act { Artwork.file(start, slot).delete(); Library.change(start.id) { it.copy(ownArt = it.ownArt - slot, artDate = 0) }?.let { Artwork.find(it) } }
+                        act {
+                            // An old console's cover is the box art from its own collection.
+                            if (start.retro != null && slot == Slot.COVER) com.directgames.retro.RetroHome.boxArtAgain(start)
+                            else { Artwork.file(start, slot).delete(); Library.change(start.id) { it.copy(ownArt = it.ownArt - slot, artDate = 0) }?.let { Artwork.find(it) } }
+                        }
                     }
                     Line("From this phone", icon = { Drawn(R.drawable.folder) }) { local = true }
                     if (slot != Slot.COVER) Line("None", chosen = slot in start.ownArt && !Artwork.file(start, slot).isFile) {

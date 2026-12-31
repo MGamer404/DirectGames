@@ -78,6 +78,19 @@ class LibrariesTest {
         assertEquals("intent:#Intent;S.rom=zelda;end", Library.load().first { it.id == one.id }.shortcut)
     }
 
+    @Test fun `a retro game's entry stays out of the library's games`() {
+        Library.put(com.directgames.core.GameEntry("retro-x", "Zelda", "", retro = "x", lastPlayed = 5))
+        assertTrue(Library.load().none { it.retro != null })
+        assertEquals("x", Library.retro().single().retro)
+        assertFalse(Library.retro().single().streamed)
+        com.directgames.retro.RetroHome.hide("retro-x", 10)
+        assertEquals(0L, Library.retro().single().lastPlayed); assertEquals(10L, Library.retro().single().added)
+        // Adding and removing other games keeps it.
+        val g = Library.add(com.directgames.core.AndroidGames.App("a.b", "Emulator", true))
+        Library.remove(g, deleteSaves = false)
+        assertEquals("retro-x", Library.retro().single().id)
+    }
+
     @Test fun `a folder inside a library means the library`() {
         val root = temp.newFolder("lib")
         File(root, "steamapps/common").mkdirs()

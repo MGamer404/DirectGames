@@ -83,6 +83,8 @@ data class GameEntry(
     val added: Long = 0,
     /** For an Android app: opens this shortcut of it instead of the app itself. */
     val shortcut: String? = null,
+    /** For an old console's game on Home: which one. */
+    val retro: String? = null,
 ) {
     val folder get() = File(Paths.games, id)
     val cover get() = File(Paths.covers, "$id.jpg")
@@ -100,7 +102,7 @@ data class GameEntry(
     }
 
     /** Not installed, but kept beside the installed ones because it is streamed (Settings.streams). */
-    val streamed get() = exe.isEmpty() && app == null && lastPlayed > 0
+    val streamed get() = exe.isEmpty() && app == null && retro == null && lastPlayed > 0
 
     fun picture(): File? = listOf(cover, icon).firstOrNull { it.isFile }
 
@@ -155,7 +157,12 @@ object Library {
         (0 until a.length()).map { read(a.getJSONObject(it)) }
     }.getOrNull()
 
-    fun load(): List<GameEntry> = (list(Paths.library) ?: list(copy)).orEmpty().sortedWith(compareByDescending<GameEntry> { it.lastPlayed }.thenBy { it.name.lowercase() })
+    private fun all(): List<GameEntry> = (list(Paths.library) ?: list(copy)).orEmpty()
+
+    /** The entries that stand for old consoles' games (retro/RetroHome.kt); they are not among the library's games. */
+    fun retro(): List<GameEntry> = all().filter { it.retro != null }
+
+    fun load(): List<GameEntry> = all().filter { it.retro == null }.sortedWith(compareByDescending<GameEntry> { it.lastPlayed }.thenBy { it.name.lowercase() })
 
     fun read(o: JSONObject): GameEntry {
         val parts = o.optJSONObject("parts") ?: JSONObject()
@@ -188,6 +195,7 @@ object Library {
             mac = o.optBoolean("mac"),
             added = o.optLong("added"),
             shortcut = o.optString("shortcut").ifEmpty { null },
+            retro = o.optString("retro").ifEmpty { null },
             card = listOfNotNull(o.takeIf { it.has("card") }?.optString("card"), o.optJSONObject("mali")?.takeIf { it.has("CARD") }?.optString("CARD")).firstOrNull(),
         )
     }
@@ -220,14 +228,14 @@ object Library {
                 .apply { if (g.look != Look()) put("look", g.look.toJson()); g.lookDriver?.let { put("lookDriver", it) }; if (g.hz != 0) put("hz", g.hz); g.plainLimit?.let { put("plainLimit", it) }; g.app?.let { put("app", it) }; g.origin?.let { put("origin", it.toJson()) } }
                 .apply { if (g.presets.isNotEmpty()) put("presets", JSONObject().apply { g.presets.forEach { (e, id) -> put(e.name, id) } }); g.boxed?.let { put("boxed", it) }; if (g.controls.isNotEmpty()) put("controls", JSONObject(g.controls)); if (g.directX.isNotEmpty()) put("directX", JSONObject().apply { g.directX.forEach { (d, v) -> put(d.name, v) } }); if (g.mali.isNotEmpty()) put("mali", JSONObject().apply { g.mali.forEach { (m, v) -> put(m.name, v) } }) }
                 .apply { g.cores?.let { put("cores", it) }; g.coresSeen?.let { put("coresSeen", it) }; g.card?.let { put("card", it) }; g.battleye?.let { put("battleye", it) }; if (g.mac) put("mac", true); if (g.account) put("account", true) }
-                .apply { if (g.added > 0) put("added", g.added); g.shortcut?.let { put("shortcut", it) } }
+                .apply { if (g.added > 0) put("added", g.added); g.shortcut?.let { put("shortcut", it) }; g.retro?.let { put("retro", it) } }
                 .put("artDate", g.artDate).put("ownArt", g.ownArt.joinToString(" ") { it.name })
                 .put("parts", JSONObject().apply { g.parts.forEach { (t, n) -> put(t.name, n) } })
 
-    fun put(game: GameEntry) = alone { save(load().filter { it.id != game.id } + game) }
+    fun put(game: GameEntry) = alone { save(all().filter { it.id != game.id } + game) }
 
     /** Changes one entry as it is now on disk, so that two changes at once do not undo each other. */
-    fun change(id: String, how: (GameEntry) -> GameEntry): GameEntry? = alone { load().firstOrNull { it.id == id }?.let(how)?.also { put(it) } }
+    fun change(id: String, how: (GameEntry) -> GameEntry): GameEntry? = alone { all().firstOrNull { it.id == id }?.let(how)?.also { put(it) } }
 
     fun add(exe: File, name: String, mac: Boolean = false): GameEntry = alone {
         load().firstOrNull { it.exe == exe.path }?.let { return it }
@@ -259,7 +267,7 @@ object Library {
     fun remove(game: GameEntry, deleteSaves: Boolean) {
         if (Move.moves(game.id)) throw java.io.IOException("The game is being moved")
         if (deleteSaves) Saves.forget(game) else Saves.keep(game)
-        alone { save(load().filter { it.id != game.id }) }
+        alone { save(all().filter { it.id != game.id }) }
         listOf(game.cover, game.capsule, game.art, game.logo, game.icon).forEach { it.delete() }
         runCatching { Logs.remove(game); Details.forget(game) }
         clear(game.folder)
