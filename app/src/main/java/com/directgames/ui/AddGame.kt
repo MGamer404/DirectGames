@@ -41,7 +41,7 @@ fun AddGame(onClose: () -> Unit, onAdded: () -> Unit) {
 
     val results = found
     when {
-        busy -> Sheet("Adding", {}) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
+        busy -> Sheet("Adding", {}, cancel = false) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
         results != null -> Sheet(if (results.isEmpty()) "No games found" else "${results.size} found", { found = null }, bottom = {
             if (chosen.isNotEmpty()) PillButton("Add ${chosen.size}", main = true) { add(results.filter { it.exe.path in chosen }) }
         }) {
@@ -72,11 +72,19 @@ fun AddGame(onClose: () -> Unit, onAdded: () -> Unit) {
         mode == 4 -> FilePicker("Mac game (.dmg)", { mode = 0 }, folder = false, accept = { it.extension.equals("dmg", true) }, hidden = true) { f -> if (MacImage.jobs.any { it.file == f }) onClose() else { image = MacImage(f); mode = 5 } }
         mode == 5 -> image?.let { i -> ImageSheet(i, { mode = 0 }, onClose) }
         else -> Sheet("Add game", onClose) {
+            if (Xmb.on) XmbTiles(buildList {
+                add(XmbTile(R.drawable.folder, "Games folder", "Find every game in a folder") { mode = 1 })
+                add(XmbTile(R.drawable.file, "Game .exe", "Pick one game's .exe file") { mode = 2 })
+                if (Mac.supported) add(XmbTile(R.drawable.folder, "Mac game (folder)", "A folder that holds a Mac game") { mode = 1 })
+                if (Mac.supported) add(XmbTile(R.drawable.program, "Mac game (.dmg)", "A Mac game's disk image") { mode = 4 })
+                add(XmbTile(R.drawable.android_head, "Android game", "A game installed on this phone") { mode = 3 })
+            }) else {
             Line("Games folder", icon = { Drawn(R.drawable.folder) }) { mode = 1 }
             Line("Game .exe", icon = { Drawn(R.drawable.program) }) { mode = 2 }
             if (Mac.supported) Line("Mac game (folder)", icon = { Drawn(R.drawable.folder) }) { mode = 1 }
             if (Mac.supported) Line("Mac game (.dmg)", icon = { Drawn(R.drawable.program) }) { mode = 4 }
             Line("Android game", icon = { Drawn(R.drawable.android_game) }) { mode = 3 }
+            }
         }
     }
 }
@@ -96,7 +104,7 @@ private fun ImageSheet(image: MacImage, onBack: () -> Unit, onClose: () -> Unit)
     val fits = f != null && free != null && f.bytes < free
     LaunchedEffect(image.added) { if (image.added != null) onClose() }
     // Closed while it works, it goes on in the list of downloads.
-    Sheet(f?.name?.removeSuffix(".app") ?: image.file.name, { if (working) onClose() else onBack() }, bottom = {
+    Sheet(f?.name?.removeSuffix(".app") ?: image.file.name, { if (working) onClose() else onBack() }, cancel = !(working && problem == null), bottom = {
         if (f != null && problem == null && !working) {
             Text(Words.of(size(f.bytes)) + if (fits || free == null) "" else Words.of(", not enough space"), Modifier.weight(1f).padding(start = 8.dp).align(Alignment.CenterVertically), color = androidx.compose.ui.graphics.Color.White)
             PillButton("Install", main = true, enabled = fits) { working = true; image.install(f, place.dir) }

@@ -243,7 +243,7 @@ private fun HomeLine(picture: Int, name: String, focus: FocusRequester? = null, 
 
 /** A controller's button and what it does; a finger can press it, too. */
 @Composable
-private fun Hint(key: String, does: String, onClick: () -> Unit) {
+internal fun Hint(key: String, does: String, onClick: () -> Unit) {
     val m = measure()
     Row(
         Modifier.focusProperties { canFocus = false }.clip(RoundedCornerShape(50)).clickable(onClick = onClick),

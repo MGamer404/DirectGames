@@ -450,18 +450,27 @@ fun DownloadsSheet(onUpdate: () -> Unit, /** A page of its own instead of a shee
         for (j in Ports.jobs) PortRow(j) { task = j }
         for (m in MacImage.jobs) LoadRow({ Drawn(R.drawable.program, 18) }, m.title, if (m.total > 0 || m.state == MacImage.State.LOADING) m.part else null, imageSays(m), m.state == MacImage.State.FAILED, percent = m.total > 0) { image = m }
         for (i in Downloads.items) {
-            // Everything has arrived, but a slow card may take minutes to write down what is waiting.
-            var still by remember(i.id) { mutableStateOf(false) }
-            LaunchedEffect(i.done) { still = false; delay(3000); still = true }
-            val line = i.says ?: when (i.state) {
-                Downloads.State.LOADING -> if (still && i.part > 0.95f) (if (i.folder.path.startsWith("/storage/emulated")) "Finishing" else "Writing to the SD card") else if (i.speed > 0) "${"%.1f".format(i.speed / 1e6)} MB/s" + (i.minutes?.let { if (it < 60) " · $it min" else " · ${it / 60} h ${it % 60} min" } ?: "") else "Starting"
-                Downloads.State.WAITING -> "Waiting"; Downloads.State.PAUSED -> "Paused"; else -> ""
-            }
+            val says = downloadSays(i)
             LoadRow({ Image(painterResource(i.game.store.picture), null, Modifier.size(18.dp)) }, i.game.title, if (i.total > 0 || i.state == Downloads.State.LOADING) i.part else null,
-                line + if (i.total > 0 && i.says == null) " · " + Words.of("{} of {}", Words.of(size(i.done)), Words.of(size(i.total))) else "", i.state == Downloads.State.FAILED, percent = i.total > 0) { open = i }
+                says, i.state == Downloads.State.FAILED, percent = i.total > 0) { open = i }
         }
     }
-    if (page) Page(content = lines) else Sheet("Downloads", onClose, content = lines)
+    // The XMB look shows cards with their buttons on them.
+    val shown: @Composable ColumnScope.() -> Unit = if (Xmb.on) ({ XmbDownloadCards(onUpdate) }) else lines
+    if (page) Page(content = shown) else Sheet("Downloads", onClose, content = shown)
+}
+
+/** What a download is doing, and how much of it is here. */
+@Composable
+internal fun downloadSays(i: Downloads.Item): String {
+    // Everything has arrived, but a slow card may take minutes to write down what is waiting.
+    var still by remember(i.id) { mutableStateOf(false) }
+    LaunchedEffect(i.done) { still = false; delay(3000); still = true }
+    val line = i.says ?: when (i.state) {
+        Downloads.State.LOADING -> if (still && i.part > 0.95f) (if (i.folder.path.startsWith("/storage/emulated")) "Finishing" else "Writing to the SD card") else if (i.speed > 0) "${"%.1f".format(i.speed / 1e6)} MB/s" + (i.minutes?.let { if (it < 60) " · $it min" else " · ${it / 60} h ${it % 60} min" } ?: "") else "Starting"
+        Downloads.State.WAITING -> "Waiting"; Downloads.State.PAUSED -> "Paused"; else -> ""
+    }
+    return line + if (i.total > 0 && i.says == null) " · " + Words.of("{} of {}", Words.of(size(i.done)), Words.of(size(i.total))) else ""
 }
 
 /** What can be done with a game that is being unpacked. */
@@ -581,7 +590,7 @@ fun GuardSheet(game: GameEntry, onClose: () -> Unit, onStart: () -> Unit) {
     val signed = StoreId.STEAM in Shelf.accounts
     // There is nothing to choose above the buttons, so the controller begins on them.
     val go = remember { FocusRequester() }
-    Sheet(game.name, onClose, bottom = {
+    Sheet(game.name, onClose, cancel = false, bottom = {
         PillButton("Cancel", focus = go.takeIf { !signed }) { onClose() }
         PillButton(if (guard.here) "Start" else "Download", main = true, enabled = signed, focus = go.takeIf { signed }) { guard.agreed(); onStart() }
     }) {

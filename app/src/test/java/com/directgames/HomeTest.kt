@@ -294,9 +294,20 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Steam · 3").assertExists()
             rule.onNodeWithText("‹  Back").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Steam · 3").assertDoesNotExist()
+            // What is loading is a card with its buttons.
+            scene.onActivity { Downloads.items.add(Downloads.Item(Shelf.owned[StoreId.STEAM]!!.first(), File(Paths.files, "loading"), null, emptyList(), false)) }
             rule.onNodeWithText("DOWNLOADS").performClick(); rule.waitForIdle(); shot("xmb-downloads")
+            rule.onNodeWithText("Take off the list").assertExists()
             rule.onNodeWithText("FRIENDS").performClick(); rule.waitForIdle(); shot("xmb-friends")
             rule.onNodeWithContentDescription("Home").performClick(); rule.waitForIdle()
+            // A pop-up is closed from its foot; adding a game offers tiles.
+            // Adding a game asks for all files first; the test machine has no storage of its own to ask about.
+            org.robolectric.shadows.ShadowEnvironment.addExternalDir("sd")
+            scene.onActivity { org.robolectric.Shadows.shadowOf(it.getSystemService(android.app.AppOpsManager::class.java)).setMode("android:manage_external_storage", it.applicationInfo.uid, it.packageName, android.app.AppOpsManager.MODE_ALLOWED) }
+            rule.onNodeWithText("Add Game").performClick(); rule.waitForIdle(); shot("xmb-add")
+            rule.onNodeWithText("Pick one game's .exe file").assertExists()
+            rule.onNodeWithText("Cancel").performClick(); rule.waitForIdle()
+            rule.onNodeWithText("Pick one game's .exe file").assertDoesNotExist()
             // A text box brings the XMB keyboard; its keys type into it.
             rule.onNodeWithText("Search").performClick(); rule.waitForIdle()
             rule.onNode(hasSetTextAction()).performClick(); rule.waitForIdle(); shot("xmb-keyboard")

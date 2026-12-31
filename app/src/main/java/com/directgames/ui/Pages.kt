@@ -105,7 +105,7 @@ internal fun AddComponent(
     val from = repo
     val name = busy
     when {
-        name != null -> Sheet(name, {}) { LinearProgressIndicator({ progress.coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(16.dp)) }
+        name != null -> Sheet(name, {}, cancel = false) { LinearProgressIndicator({ progress.coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(16.dp)) }
         t == null -> Sheet("Add component", onClose) { for (k in PartType.entries) Line(k.title) { type = k } }
         local -> FilePicker(t.title, { local = false }, folder = false, accept = { it.extension.lowercase() in setOf("wcp", "zip", "tzst", "zst", "txz", "xz") }) { f ->
             local = false
@@ -770,7 +770,7 @@ fun SavesSheet(activity: MainActivity, game: GameEntry, onClose: () -> Unit, onC
     val others by produceState(emptyList<File>(), version) { value = withContext(Dispatchers.IO) { runCatching { Saves.others(game) }.getOrDefault(emptyList()) } }
     val chosen = ask
     when {
-        busy -> Sheet(game.name, {}) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
+        busy -> Sheet(game.name, {}, cancel = false) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
         chosen != null -> Sheet(day(chosen.date), { ask = null }) {
             Line("Restore") { run("Restored") { Saves.restore(game, chosen.file); Unit } }
             Line("Export for Bannerlator") { run("Saved in Download/Winlator/Backups/GameSaves") { Saves.export(game, chosen.file) } }
