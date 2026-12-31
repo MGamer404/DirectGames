@@ -9,10 +9,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableIntStateOf
 import com.directgames.core.Settings
+import com.directgames.core.Words
 import com.directgames.play.whole
 import com.directgames.ui.AppTheme
 import com.directgames.ui.Home
 import com.directgames.ui.PAGES
+import com.directgames.ui.Xmb
 
 class MainActivity : ComponentActivity() {
     /** The chosen page: games, stores, ports, saves, settings. */
@@ -40,9 +42,26 @@ class MainActivity : ComponentActivity() {
         requestedOrientation = when (Settings.orientation) { "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE; "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT; else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
 
+    /** The chosen look, with its language; only while this screen is in front, so that games keep theirs. */
+    fun look() {
+        Xmb.on = Settings.xmb
+        Words.load(this)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        look()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Xmb.on = false
+    }
+
     override fun onResume() {
         super.onResume()
         com.directgames.core.Settings.reload()
+        look()
         visits.intValue++
     }
 

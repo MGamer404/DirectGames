@@ -113,7 +113,7 @@ private fun SlotRow(lot: RetroSaves.Lot, version: Int, onPick: (RetroSaves.Slot)
     for (row in lot.slots.chunked(3)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
         for (s in row) Box(Modifier.weight(1f).aspectRatio(1.33f).choice(RoundedCornerShape(10.dp), 1.03f, onFocus = { lines?.used("slot${s.name}") }) { onPick(s) }.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.06f)), contentAlignment = Alignment.Center) {
             rememberPicture(s.picture.takeIf { it.isFile }, 240, version)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-            Name(if (s.name == "auto") "▶" else s.name, Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color(0xB00B0F1A), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp), color = Color.White, style = MaterialTheme.typography.labelSmall)
+            Name(if (s.name == "auto") "▶" else s.name, Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Night.copy(alpha = 0.69f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp), color = Color.White, style = MaterialTheme.typography.labelSmall)
         }
         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
     }

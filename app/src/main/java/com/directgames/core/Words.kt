@@ -28,8 +28,8 @@ object Words {
 
     /** The language shown now, one of [languages]. */
     val language get() = table.name
-    /** For dates, and for what games and stores are told: the user's choice, else the phone's. */
-    val locale: Locale get() = Settings.language.let { if (it.isEmpty()) Locale.getDefault() else Locale.forLanguageTag(if (it == "es-419") "es-MX" else it) }
+    /** For dates, and for what games and stores are told: the user's choice, else the phone's. The XMB look is English. */
+    val locale: Locale get() = if (Settings.xmb) Locale.ENGLISH else Settings.language.let { if (it.isEmpty()) Locale.getDefault() else Locale.forLanguageTag(if (it == "es-419") "es-MX" else it) }
     val rightToLeft get() = language == "ar"
 
     /** The nearest of [languages] to what the phone speaks. */
@@ -45,9 +45,9 @@ object Words {
         }
     }
 
-    /** Takes the user's language, or the phone's. */
+    /** Takes the user's language, or the phone's; with the XMB look always English. */
     fun load(context: Context) {
-        val name = Settings.language.takeIf { it in languages } ?: context.resources.configuration.locales.let { l -> (0 until l.size()).map { nearest(l[it]) }.firstOrNull { it != "en" || l[0].language == "en" } ?: "en" }
+        val name = if (Settings.xmb) "en" else Settings.language.takeIf { it in languages } ?: context.resources.configuration.locales.let { l -> (0 until l.size()).map { nearest(l[it]) }.firstOrNull { it != "en" || l[0].language == "en" } ?: "en" }
         if (name == table.name) return
         take(name, if (name == "en") "{}" else runCatching { context.assets.open("words/$name.json").use { it.reader().readText() } }.getOrDefault("{}"))
     }

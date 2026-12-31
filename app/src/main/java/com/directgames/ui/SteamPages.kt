@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -375,9 +376,9 @@ private fun Reader(html: String, r: Reading, modifier: Modifier) = key(r) {
             page = this
             settings.javaScriptEnabled = false
             settings.textZoom = Settings.guideZoom
-            setBackgroundColor(0xFF121828.toInt())
+            setBackgroundColor(Xmb.palette.panel.toArgb())
             webViewClient = object : WebViewClient() { override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true }
-            loadDataWithBaseURL("https://steamcommunity.com/", "<meta name=viewport content='width=device-width'><style>body{background:#121828;color:#e6edf7;font:15px/1.5 sans-serif;margin:6px;overflow-wrap:anywhere}img{max-width:100%;height:auto;border-radius:8px}a{color:#22d3ee}table{max-width:100%}</style>$html", "text/html", "utf-8", null)
+            loadDataWithBaseURL("https://steamcommunity.com/", "<meta name=viewport content='width=device-width'><style>body{background:#${"%06x".format(Xmb.palette.panel.toArgb() and 0xFFFFFF)};color:#e6edf7;font:15px/1.5 sans-serif;margin:6px;overflow-wrap:anywhere}img{max-width:100%;height:auto;border-radius:8px}a{color:#${"%06x".format(Cyan.toArgb() and 0xFFFFFF)}}table{max-width:100%}</style>$html", "text/html", "utf-8", null)
         }
     }, modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)), onRelease = { page = null; it.destroy() }, update = { if (zoom != 0) it.letters(zoom) })
 }

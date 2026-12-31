@@ -41,6 +41,8 @@ The drawings of the consoles are from the theme Systematic by [baxysquare](https
 
 ## Parts taken from Bannerlator
 
+The XMB look follows Bannerlator's (GPL-3.0). Its letters are [Nunito Sans](https://fonts.google.com/specimen/Nunito+Sans) and [Sora](https://fonts.google.com/specimen/Sora), both SIL OFL 1.1.
+
 Frame generation, screen effects and their sources: [native/bannerlator](../native/bannerlator/README.md).
 
 Preparing shaders: [Fossilize](https://github.com/ValveSoftware/Fossilize) by Valve (MIT) writes down which shaders a game builds and builds them again before a start; built by [fossilize.yml](../.github/workflows/fossilize.yml). The idea of doing it before a start is from [DroidDeck](https://gitlab.com/droiddeck/DroidDeck), on work by Oldair13, by way of Bannerlator.

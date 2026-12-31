@@ -70,19 +70,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 
-val Night = Color(0xFF0B0F1A)
-val Cyan = Color(0xFF22D3EE)
-val Indigo = Color(0xFF6366F1)
+val Night: Color get() = Xmb.palette.night
+val Cyan: Color get() = Xmb.palette.accent
+val Indigo: Color get() = Xmb.palette.second
 
 @Composable
-fun AppTheme(content: @Composable () -> Unit) = MaterialTheme(
-    colorScheme = darkColorScheme(
-        primary = Cyan, onPrimary = Color(0xFF00252C), secondary = Indigo, onSecondary = Color.White, background = Night, onBackground = Color.White,
-        surface = Color(0xFF131A2A), onSurface = Color.White, onSurfaceVariant = Color(0xFFB6C2D9), outline = Color(0x40FFFFFF), error = Color(0xFFFF8A8A),
-    ),
-) {
-    val stays = remember { Stays() }
-    CompositionLocalProvider(LocalStays provides stays) { SameSize(content); Forget(stays) }
+fun AppTheme(content: @Composable () -> Unit) {
+    val p = Xmb.palette
+    val colours = darkColorScheme(
+        primary = p.accent, onPrimary = p.onAccent, secondary = p.second, onSecondary = Color.White, background = p.night, onBackground = Color.White,
+        surface = p.surface, onSurface = Color.White, onSurfaceVariant = p.faint, outline = Color(0x40FFFFFF), error = Color(0xFFFF8A8A),
+    )
+    MaterialTheme(
+        // Android's own menus and fields are tinted violet unless told otherwise.
+        colorScheme = if (Xmb.on) colours.copy(surfaceVariant = p.tile, surfaceContainerLow = p.panel, surfaceContainer = p.panel, surfaceContainerHigh = p.tile, surfaceContainerHighest = p.tile) else colours,
+        typography = if (Xmb.on) XmbType else Typography(),
+    ) {
+        val stays = remember { Stays() }
+        CompositionLocalProvider(LocalStays provides stays) { SameSize(content); Forget(stays) }
+    }
 }
 
 /** What a [Sheet] remembers while another one takes its place: where its list stands, the line that was used last and the groups that are unfolded. */
@@ -138,7 +144,7 @@ fun moving(): Boolean {
 }
 
 /** A sheet of glass: light from above, a bright edge. */
-fun Modifier.glass(shape: Shape = RoundedCornerShape(20.dp), strength: Float = 1f) = this
+fun Modifier.glass(shape: Shape = RoundedCornerShape(20.dp), strength: Float = 1f) = if (Xmb.on) frost(shape, strength) else this
     .clip(shape)
     .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f * strength), Color.White.copy(alpha = 0.06f * strength))))
     .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.16f)), start = Offset.Zero, end = Offset.Infinite), shape)
@@ -158,7 +164,7 @@ fun Modifier.choice(shape: Shape = RoundedCornerShape(14.dp), grow: Float = 1.03
         .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
         .scale(size)
         .clip(shape)
-        .then(if (focused) Modifier.border(2.5.dp, Brush.linearGradient(listOf(Cyan, Indigo)), shape) else Modifier)
+        .then(if (!focused) Modifier else if (Xmb.on) Modifier.marked(shape) else Modifier.border(2.5.dp, Brush.linearGradient(listOf(Cyan, Indigo)), shape))
         .combinedClickable(source, ripple(), enabled = enabled, role = Role.Button, onLongClick = onLong, onClick = onClick)
 }
 
@@ -193,8 +199,11 @@ fun Backdrop(art: File?) {
                 modifier = Modifier.fillMaxSize().then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(36.dp) else Modifier),
             )
         }
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Indigo.copy(alpha = 0.32f), Color.Transparent), center = Offset(0f, 0f), radius = 1400f)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Night.copy(alpha = 0.30f), Night.copy(alpha = 0.82f)))))
+        if (Xmb.on && art == null) Box(Modifier.fillMaxSize().sweep())
+        else {
+            if (!Xmb.on) Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Indigo.copy(alpha = 0.32f), Color.Transparent), center = Offset(0f, 0f), radius = 1400f)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Night.copy(alpha = 0.30f), Night.copy(alpha = 0.82f)))))
+        }
     }
 }
 
@@ -203,12 +212,12 @@ fun PillButton(text: String, modifier: Modifier = Modifier, main: Boolean = fals
     val shape = RoundedCornerShape(50)
     Box(
         modifier.choice(shape, 1.05f, focus, enabled = enabled, onClick = onClick)
-            .then(if (main) Modifier.background(Brush.horizontalGradient(listOf(Cyan, Color(0xFF38BDF8)))) else Modifier.glass(shape))
+            .then(if (main) Modifier.background(Brush.horizontalGradient(listOf(Cyan, Xmb.palette.bright))) else Modifier.glass(shape))
             .heightIn(min = 48.dp).padding(horizontal = 22.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(text, Modifier.weight(1f, fill = false), color = (if (main) Color(0xFF00252C) else Color.White).copy(alpha = if (enabled) 1f else 0.4f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Text(text, Modifier.weight(1f, fill = false), color = (if (main) Xmb.palette.onAccent else Color.White).copy(alpha = if (enabled) 1f else 0.4f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
             if (sign != null && showsKeys()) KeySign(sign)
         }
     }
@@ -221,7 +230,9 @@ fun Line(title: String, value: String? = null, chosen: Boolean = false, warn: Bo
     Row(
         Modifier.padding(start = LocalInset.current).fillMaxWidth().then(if (lines != null && lines.last == id) Modifier.focusRequester(lines.focus) else Modifier)
             .choice(RoundedCornerShape(14.dp), 1.015f, focus, onFocus = { lines?.used(id) }, onLong = onLong) { lines?.used(id); onClick() }
-            .background(if (chosen) Cyan.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f)).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+            .background(if (chosen) Cyan.copy(alpha = 0.16f) else Color.White.copy(alpha = if (Xmb.on) 0.085f else 0.05f))
+            .then(if (Xmb.on) Modifier.border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(14.dp)) else Modifier)
+            .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         icon?.invoke()
@@ -302,10 +313,10 @@ private fun Tabs(names: List<String>, now: Int, modifier: Modifier, fill: Boolea
                 Box(
                     // When the lines below change, Android puts the focus on a tab until it has found the new line.
                     Modifier.bringIntoViewRequester(seen[i]).width(own[i] + side * 2 + spare).choice(RoundedCornerShape(24.dp), wait = true) { onPick(i) }
-                        .then(if (i == now) Modifier.background(Brush.horizontalGradient(listOf(Cyan.copy(alpha = 0.35f), Indigo.copy(alpha = 0.35f)))) else Modifier)
+                        .then(if (i != now) Modifier else if (Xmb.on) Modifier.background(Cyan.copy(alpha = 0.16f)) else Modifier.background(Brush.horizontalGradient(listOf(Cyan.copy(alpha = 0.35f), Indigo.copy(alpha = 0.35f)))))
                         .heightIn(min = 48.dp),
                     contentAlignment = Alignment.Center,
-                ) { Name(word, color = Color.White.copy(alpha = if (i == now) 1f else 0.7f), fontWeight = if (i == now) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false, style = looks[if (at < 0) looks.lastIndex else at]) }
+                ) { Name(word, color = if (i == now && Xmb.on) Cyan else Color.White.copy(alpha = if (i == now) 1f else 0.7f), fontWeight = if (i == now) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false, style = looks[if (at < 0) looks.lastIndex else at]) }
             }
         }
     }
@@ -383,7 +394,7 @@ fun Sheet(title: String, onClose: () -> Unit, scroll: Boolean = true, tabs: List
                         if (step != 0 && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) onTab((tab + step + tabs.size) % tabs.size)
                         step != 0
                     }.pointerInput(Unit) { detectTapGestures { } }
-                    .clip(RoundedCornerShape(24.dp)).background(Color(0xFF121828)).glass(RoundedCornerShape(24.dp), 0.6f).padding(14.dp),
+                    .clip(RoundedCornerShape(24.dp)).background(Xmb.palette.panel).glass(RoundedCornerShape(24.dp), 0.6f).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -134,10 +134,10 @@ internal fun RecompsPage(view: PortView, search: String, onClear: () -> Unit, on
 
 @Composable
 internal fun PortChip(name: String?, picture: Int?, on: Boolean, more: String? = null, said: String? = null, onClick: () -> Unit) = Row(
-    Modifier.choice(RoundedCornerShape(50), onClick = onClick).background(if (on) Cyan else Color(0xA8101A2C)).height(38.dp).widthIn(min = 38.dp).padding(horizontal = if (name == null) 10.dp else 13.dp),
+    Modifier.choice(RoundedCornerShape(50), onClick = onClick).background(if (on) Cyan else Xmb.palette.chip).height(38.dp).widthIn(min = 38.dp).padding(horizontal = if (name == null) 10.dp else 13.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
 ) {
-    val ink = if (on) Color(0xFF00252C) else Color.White
+    val ink = if (on) Xmb.palette.onAccent else Color.White
     if (picture != null) Image(painterResource(picture), said?.let { Words.of(it) }, Modifier.size(17.dp), colorFilter = ColorFilter.tint(ink))
     if (name != null) Text(name, color = ink, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, style = MaterialTheme.typography.labelLarge)
     if (more != null) Name(more, color = ink.copy(alpha = 0.7f), maxLines = 1, style = MaterialTheme.typography.labelMedium)
@@ -152,12 +152,12 @@ private fun PortTile(l: PortLine, focus: FocusRequester?, onClick: () -> Unit) {
         l.found.any { it.installed } -> "Files are here" to Cyan; l.found.isNotEmpty() -> "Owned" to Color(0xFFB6C2D9); else -> null to Color.White
     }
     Column(Modifier.fillMaxWidth().choice(shape, 1.04f, focus, onClick = onClick).background(Color.White.copy(alpha = 0.05f))) {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).background(Brush.verticalGradient(listOf(Color(0xFF26324F), Color(0xFF151C2E)))), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.72f).background(Brush.verticalGradient(listOf(if (Xmb.on) Color(0xFF3A3A3A) else Color(0xFF26324F), Xmb.palette.tile))), contentAlignment = Alignment.Center) {
             val picture = netPicture(l.port.cover)
             if (picture != null) Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Name(l.port.name, Modifier.padding(8.dp), color = Color.White.copy(alpha = 0.6f), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-            if (word != null) Text(word, Modifier.align(Alignment.TopStart).padding(6.dp).background(Color(0xD90B0F1A), RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 2.dp), color = colour, fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.labelSmall)
-            l.found.firstOrNull()?.copy?.store?.let { s -> Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xD90B0F1A), RoundedCornerShape(7.dp)).padding(3.dp)) { Image(painterResource(s.picture), null, Modifier.size(15.dp)) } }
+            if (word != null) Text(word, Modifier.align(Alignment.TopStart).padding(6.dp).background(Night.copy(alpha = 0.85f), RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 2.dp), color = colour, fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+            l.found.firstOrNull()?.copy?.store?.let { s -> Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Night.copy(alpha = 0.85f), RoundedCornerShape(7.dp)).padding(3.dp)) { Image(painterResource(s.picture), null, Modifier.size(15.dp)) } }
         }
         Name(l.port.name, Modifier.padding(horizontal = 9.dp, vertical = 7.dp), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
     }

@@ -373,6 +373,7 @@ fun SettingsPage(activity: MainActivity, files: (() -> Unit) -> Unit) {
             version.let {
                 when (tab) {
                     0 -> {
+                        Pick("Theme", listOf(Option("XMB", true), Option("DirectGames", false)), Settings.xmb) { Settings.xmb = it; activity.look(); version++ }
                         Pick("Orientation", listOf(Option("Auto", "auto"), Option("Landscape", "landscape"), Option("Portrait", "portrait")), Settings.orientation) { Settings.orientation = it; activity.turn(); version++ }
                         Line("Layout", remember(version) { val (a, b) = Settings.gameLayout(true) to Settings.gameLayout(false); if (a == b) Words.of(a.title) else Words.of(a.title) + "  ·  " + Words.of(b.title) }) { open = "layout" }
                         Pick("Game art", arts, Settings.art) { Settings.art = it; version++ }
@@ -381,7 +382,7 @@ fun SettingsPage(activity: MainActivity, files: (() -> Unit) -> Unit) {
                             Line("Preview sound", onOff(Settings.previewSound)) { Settings.previewSound = !Settings.previewSound; version++ }
                             Line("Previews on Wi-Fi only", onOff(Settings.previewWifi)) { Settings.previewWifi = !Settings.previewWifi; version++ }
                         }
-                        Line("Language", languageName()) { open = "language" }
+                        if (!Settings.xmb) Line("Language", languageName()) { open = "language" }
                     }
                     1 -> {
                         Pick("Game orientation", TURNS, Settings.gameTurn) { Settings.gameTurn = it; version++ }

@@ -67,6 +67,7 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         app.applicationInfo.nativeLibraryDir = "/tmp"
         Paths.init(app)
         Settings.art = "flat"
+        Settings.xmb = false
         Settings.filter = "All"; Settings.xbox = "All"
         Components.pretend = true
         Artwork.pretend = { throw java.io.IOException("no net") }
@@ -264,6 +265,20 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
                 scene.onActivity { it.turn.intValue-- }; rule.waitForIdle(); settle()
             }
         } finally { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(true); for (w in listOf(true, false)) Settings.setGameLayout(w, GameLayout.SHELF) }
+    }
+
+    @Test fun `the XMB look is English, and can be left`() {
+        Settings.language = "de"; Settings.xmb = true
+        try {
+            scene.close(); scene = ActivityScenario.launch(MainActivity::class.java); rule.waitForIdle(); shot("xmb-games")
+            assertEquals("en", com.directgames.core.Words.language)
+            rule.onAllNodesWithText("Settings").onFirst().performClick(); rule.waitForIdle(); shot("xmb-settings")
+            rule.onNodeWithText("Theme").assertExists()
+            rule.onNodeWithText("Language").assertDoesNotExist()
+            rule.onNodeWithText("Theme").performClick(); rule.waitForIdle(); shot("xmb-theme")
+            rule.onAllNodesWithText("DirectGames").onLast().performClick(); rule.waitForIdle()
+            assertEquals(false, Settings.xmb); assertEquals("de", com.directgames.core.Words.language)
+        } finally { Settings.language = ""; com.directgames.core.Words.take("en", "{}") }
     }
 
     private fun speaks(l: String) { com.directgames.core.Words.take(l, File("src/main/text/words/$l.json").readText()); rule.waitForIdle() }

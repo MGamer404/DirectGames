@@ -226,11 +226,11 @@ internal fun ConsoleTile(c: Console, games: Int, modifier: Modifier, focus: Focu
     val colour = Color(c.colour)
     val lacks = RetroGames.missing(c).isNotEmpty()
     val own = rememberPicture(RetroArt.own(c.id, Slot.COVER), 400, RetroGames.art)
-    Column(modifier.choice(RoundedCornerShape(14.dp), 1.04f, focus, onFocus, onLong, onClick = onClick).background(if (onShelf) Color(0xFF151C2E) else Color.White.copy(alpha = 0.05f)).then(if (chosen) Modifier.border(2.5.dp, Brush.linearGradient(listOf(Cyan, Indigo)), RoundedCornerShape(14.dp)) else Modifier)) {
+    Column(modifier.choice(RoundedCornerShape(14.dp), 1.04f, focus, onFocus, onLong, onClick = onClick).background(if (onShelf) Xmb.palette.tile else Color.White.copy(alpha = 0.05f)).then(if (chosen) Modifier.border(2.5.dp, Brush.linearGradient(listOf(Cyan, Indigo)), RoundedCornerShape(14.dp)) else Modifier)) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.92f).background(Brush.radialGradient(listOf(colour, colour.copy(alpha = 0.35f)))), contentAlignment = Alignment.Center) {
             if (own != null) Image(own, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else consolePicture(c.id)?.let { Image(it, null, Modifier.fillMaxSize(0.74f), contentScale = ContentScale.Fit) } ?: Text(c.short, color = Color.White, fontWeight = FontWeight.Black)
-            if (lacks) Text("BIOS missing", Modifier.align(Alignment.TopStart).padding(6.dp).background(Color(0xD90B0F1A), RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 2.dp), color = AMBER, fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+            if (lacks) Text("BIOS missing", Modifier.align(Alignment.TopStart).padding(6.dp).background(Night.copy(alpha = 0.85f), RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 2.dp), color = AMBER, fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.labelSmall)
         }
         Row(Modifier.padding(horizontal = 9.dp, vertical = 7.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Name(c.title, Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
@@ -250,7 +250,7 @@ private fun RetroTile(g: RetroGame, says: Boolean, focus: FocusRequester?, onLon
                 consolePicture(g.console)?.let { Image(it, null, Modifier.size(44.dp), alpha = 0.6f) }
                 Name(g.name, Modifier.padding(horizontal = 8.dp), color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
             }
-            if (says) Text(g.system.short, Modifier.align(Alignment.TopStart).padding(6.dp).background(Color(0xD90B0F1A), RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 2.dp), color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+            if (says) Text(g.system.short, Modifier.align(Alignment.TopStart).padding(6.dp).background(Night.copy(alpha = 0.85f), RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 2.dp), color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, style = MaterialTheme.typography.labelSmall)
         }
         Name(g.name, Modifier.padding(horizontal = 9.dp, vertical = 7.dp), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
     }
