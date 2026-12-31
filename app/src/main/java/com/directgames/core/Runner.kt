@@ -336,8 +336,11 @@ class Runner private constructor(private val process: Process, private val env: 
             // A mod loader or wrapper lies beside the game under the name of one of Windows' own files.
             val beside = besideGame((store?.exe ?: exe).parentFile)
             if (beside.isNotEmpty()) env["WINEDLLOVERRIDES"] = beside.joinToString(",") + "=n,b;" + env["WINEDLLOVERRIDES"]
-            // Microsoft's own finds no controller in Wine (Rocket League brings it); Wine's does. What comes later counts.
-            if (microsofts(File((store?.exe ?: exe).parentFile, "xinput1_3.dll"))) env["WINEDLLOVERRIDES"] = env["WINEDLLOVERRIDES"] + ";xinput1_3=b"
+            // Microsoft's own finds no controller in Wine (Rocket League and Portal 2 bring it). It is put aside as NAME.own,
+            // so that ours is found. The Linux Wine has none of ours: it is told to take its own. What comes later counts.
+            val originals = microsoftPads((store?.exe ?: exe).parentFile)
+            if (wine.kind != Kind.LINUX) originals.forEach { it.renameTo(File(it.path + ".own")) }
+            else if (originals.isNotEmpty()) env["WINEDLLOVERRIDES"] = env["WINEDLLOVERRIDES"] + ";xinput1_3=b"
 
             // Our Vulkan part offers it, and DXVK then tells games.
             if (Hdr.on(context)) { env["DG_HDR"] = "1"; env["DXVK_HDR"] = "1" }
@@ -474,6 +477,14 @@ class Runner private constructor(private val process: Process, private val env: 
         internal fun besideGame(dir: File?): List<String> {
             val here = dir?.list().orEmpty().map { it.lowercase() }.toSet()
             return listOf("version", "winmm", "dinput", "dinput8", "dsound", "xinput1_3", "msacm32", "dbghelp", "winhttp").filter { "$it.dll" in here && !(it == "xinput1_3" && microsofts(File(dir, "$it.dll"))) }
+        }
+
+        /** Microsoft's controller file where a game brings it: beside the program, or in the bin folders below, as Valve's games do. */
+        internal fun microsoftPads(dir: File?): List<File> {
+            fun below(d: File, name: String) = d.listFiles().orEmpty().filter { it.isDirectory && it.name.equals(name, true) }
+            val bins = if (dir == null) emptyList() else below(dir, "bin")
+            val all = listOfNotNull(dir) + bins + bins.flatMap { b -> listOf("win64", "win32", "x64").flatMap { below(b, it) } }
+            return all.flatMap { d -> d.listFiles().orEmpty().filter { it.name.equals("xinput1_3.dll", true) && microsofts(it) } }
         }
 
         /** An original of Microsoft's, not a mod or wrapper under its name: it says so in its description. */
