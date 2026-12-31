@@ -271,6 +271,12 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         // The XMB look only runs in landscape; on the tall screen its rows overlap.
         org.junit.Assume.assumeTrue(name == "wide")
         Settings.language = "de"; Settings.xmb = true
+        // Three friends on Steam, two of them there.
+        val ask = com.directgames.ui.askStore
+        com.directgames.ui.askStore = { store, what, args ->
+            if (what != "friends") ask(store, what, args)
+            else org.json.JSONArray().apply { for ((i, state) in listOf("game", "online", "offline").withIndex()) put(org.json.JSONObject().put("id", "$i").put("name", "Friend $i").put("state", state).put("game", "").put("avatar", "").put("unread", 0)) }
+        }
         try {
             scene.close(); scene = ActivityScenario.launch(MainActivity::class.java); rule.waitForIdle(); shot("xmb-games")
             assertEquals("en", com.directgames.core.Words.language)
@@ -279,6 +285,7 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Artwork").assertExists()
             rule.onNodeWithText("Back").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Artwork").assertDoesNotExist()
+            rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("2 friends online", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText("STORES").performClick(); rule.waitForIdle(); shot("xmb-stores")
             rule.onNodeWithText("Rockstar Games", substring = true).assertExists()
             // A signed-in store opens the grid of what it sells; a game in it opens its page.
@@ -306,7 +313,7 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Theme").performClick(); rule.waitForIdle(); shot("xmb-theme")
             rule.onAllNodesWithText("DirectGames").onLast().performClick(); rule.waitForIdle()
             assertEquals(false, Settings.xmb); assertEquals("de", com.directgames.core.Words.language)
-        } finally { Settings.language = ""; com.directgames.core.Words.take("en", "{}") }
+        } finally { com.directgames.ui.askStore = ask; Settings.language = ""; com.directgames.core.Words.take("en", "{}") }
     }
 
     @Test fun `an added game says when, and still counts as never played`() {
