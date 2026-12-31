@@ -301,6 +301,9 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("FRIENDS").performClick(); rule.waitForIdle(); shot("xmb-friends")
             rule.onNodeWithContentDescription("Home").performClick(); rule.waitForIdle()
             // A pop-up is closed from its foot; adding a game offers tiles.
+            // Adding a game asks for all files first; the test machine has no storage of its own to ask about.
+            org.robolectric.shadows.ShadowEnvironment.addExternalDir("sd")
+            scene.onActivity { org.robolectric.Shadows.shadowOf(it.getSystemService(android.app.AppOpsManager::class.java)).setMode("android:manage_external_storage", it.applicationInfo.uid, it.packageName, android.app.AppOpsManager.MODE_ALLOWED) }
             rule.onNodeWithText("Add Game").performClick(); rule.waitForIdle(); shot("xmb-add")
             rule.onNodeWithText("Pick one game's .exe file").assertExists()
             rule.onNodeWithText("Cancel").performClick(); rule.waitForIdle()
