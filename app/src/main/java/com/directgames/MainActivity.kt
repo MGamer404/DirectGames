@@ -15,6 +15,8 @@ import com.directgames.ui.AppTheme
 import com.directgames.ui.Home
 import com.directgames.ui.PAGES
 import com.directgames.ui.Xmb
+import com.directgames.ui.XMB_BAR
+import com.directgames.ui.XMB_PULL
 
 class MainActivity : ComponentActivity() {
     /** The chosen page: games, stores, ports, saves, settings. */
@@ -71,13 +73,25 @@ class MainActivity : ComponentActivity() {
         if (focus) window.whole()
     }
 
+    /** L1 and R1. The XMB's pages below Home count as Home. */
+    private fun turnPage(step: Int) {
+        page.intValue = if (!Xmb.on) Math.floorMod(page.intValue + step, PAGES)
+        else XMB_BAR[Math.floorMod(XMB_BAR.indexOf(page.intValue.takeUnless { it in XMB_PULL } ?: 0) + step, XMB_BAR.size)]
+    }
+
+    /** L2 and R2: the tab inside a page; on the XMB's pages below Home, the next of those. */
+    private fun turnTab(step: Int) {
+        if (Xmb.on && page.intValue in XMB_PULL) page.intValue = XMB_PULL[Math.floorMod(XMB_PULL.indexOf(page.intValue) + step, XMB_PULL.size)]
+        else turn.intValue += step
+    }
+
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
         when (code) {
-            KeyEvent.KEYCODE_BUTTON_L1 -> page.intValue = (page.intValue + PAGES - 1) % PAGES
-            KeyEvent.KEYCODE_BUTTON_R1 -> page.intValue = (page.intValue + 1) % PAGES
+            KeyEvent.KEYCODE_BUTTON_L1 -> turnPage(-1)
+            KeyEvent.KEYCODE_BUTTON_R1 -> turnPage(1)
             KeyEvent.KEYCODE_BUTTON_Y -> cycle.intValue++
-            KeyEvent.KEYCODE_BUTTON_L2 -> turn.intValue--
-            KeyEvent.KEYCODE_BUTTON_R2 -> turn.intValue++
+            KeyEvent.KEYCODE_BUTTON_L2 -> turnTab(-1)
+            KeyEvent.KEYCODE_BUTTON_R2 -> turnTab(1)
             else -> return super.onKeyDown(code, e)
         }
         return true
