@@ -188,11 +188,11 @@ class StorageTest {
 
     @Test fun `the library names the new place everywhere`() {
         val from = File("/storage/emulated/0/DirectGames XMB/Games/DOOM"); val to = File("/storage/AAAA-BBBB/DirectGames XMB/Games/DOOM")
-        val g = GameEntry("g", "DOOM", "$from/bin/doom.exe", """-mod "Z:\storage\emulated\0\DirectGames\Games\DOOM\mods" -x $from Eternal/a""", saveFolder = "$from/base/savegame", variables = "A=$from\nB=$from/x\nC=${from}2", clip = "https://x.y/z",
+        val g = GameEntry("g", "DOOM", "$from/bin/doom.exe", """-mod "Z:\storage\emulated\0\DirectGames XMB\Games\DOOM\mods" -x $from Eternal/a""", saveFolder = "$from/base/savegame", variables = "A=$from\nB=$from/x\nC=${from}2", clip = "https://x.y/z",
             origin = com.directgames.stores.Origin(com.directgames.stores.StoreId.STEAM, "1", options = mapOf("place" to from.path, "start" to "lite")))
         val m = Move.moved(g, from, to)
         assertEquals("$to/bin/doom.exe", m.exe); assertEquals("$to/base/savegame", m.saveFolder); assertEquals(mapOf("place" to to.path, "start" to "lite"), m.origin!!.options)
-        assertEquals("""-mod "Z:\storage\AAAA-BBBB\DirectGames\Games\DOOM\mods" -x $from Eternal/a""", m.arguments)
+        assertEquals("""-mod "Z:\storage\AAAA-BBBB\DirectGames XMB\Games\DOOM\mods" -x $from Eternal/a""", m.arguments)
         assertEquals("A=$to\nB=$to/x\nC=${from}2", m.variables); assertEquals("https://x.y/z", m.clip)
         // Saves elsewhere stay there, and a game of a longer name is another one.
         assertEquals("$from Eternal/s", Move.moved(g.copy(saveFolder = "$from Eternal/s"), from, to).saveFolder)
