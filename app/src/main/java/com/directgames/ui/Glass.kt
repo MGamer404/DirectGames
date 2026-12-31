@@ -87,7 +87,8 @@ fun AppTheme(content: @Composable () -> Unit) {
         typography = if (Xmb.on) XmbType else Typography(),
     ) {
         val stays = remember { Stays() }
-        CompositionLocalProvider(LocalStays provides stays) { SameSize(content); Forget(stays) }
+        // The XMB look types with its own keyboard.
+        CompositionLocalProvider(LocalStays provides stays) { SameSize { XmbKeyboardHost(Xmb.on, content) }; Forget(stays) }
     }
 }
 
@@ -359,7 +360,7 @@ private fun OwnWindow(onClose: () -> Unit, content: @Composable () -> Unit) {
             // A panel is a window of its own; without this it brings Android's bars back.
             val view = LocalView.current
             SideEffect { (view.parent as? DialogWindowProvider)?.window?.whole() }
-            content()
+            XmbKeyboardWindow(content)
         } }
         return
     }
