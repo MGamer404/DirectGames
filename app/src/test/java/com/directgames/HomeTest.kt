@@ -288,6 +288,8 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Artwork").assertExists(); rule.onNodeWithText("Details").assertDoesNotExist()
             rule.onNodeWithText("Back").performClick(); rule.waitForIdle()
             // The Home: A on the chosen game brings its options, B takes them away.
+            // The first press chooses another game, the second opens it.
+            rule.onNodeWithContentDescription("DiRT Showdown").performClick(); rule.waitForIdle()
             rule.onNodeWithContentDescription("DiRT Showdown").performClick(); rule.waitForIdle(); shot("xmb-options")
             rule.onNodeWithText("Artwork").assertExists()
             rule.onNodeWithText("Back").performClick(); rule.waitForIdle()

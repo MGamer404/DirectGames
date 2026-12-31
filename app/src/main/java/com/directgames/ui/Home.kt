@@ -131,11 +131,11 @@ fun Home(activity: MainActivity) {
     // The XMB Home holds what is installed or was added, and pinned streams.
     // A game just added stands first, as if it had just been played.
     // Old consoles' games join once they have been played.
-    var played by remember { mutableStateOf<List<GameEntry>>(emptyList()) }
+    fun retroShown() = runCatching { com.directgames.retro.RetroGames.open(activity); com.directgames.retro.RetroHome.shown() }.getOrDefault(emptyList())
+    // Read at once the first time: Home chooses its first card, which may well be one of these.
+    var played by remember { mutableStateOf(if (Xmb.on) retroShown() else emptyList()) }
     var taken by remember { mutableIntStateOf(0) }
-    LaunchedEffect(visits, taken) {
-        if (Xmb.on) played = withContext(Dispatchers.IO) { runCatching { com.directgames.retro.RetroGames.open(activity); com.directgames.retro.RetroHome.shown() }.getOrDefault(emptyList()) }
-    }
+    LaunchedEffect(visits, taken) { if (Xmb.on) played = withContext(Dispatchers.IO) { retroShown() } }
     val shelf = remember(mine, played, search) {
         (mine.filter { it.here || it.streamed } + if (Xmb.on) played else emptyList()).filter { search.isBlank() || it.name.contains(search.trim(), true) }
             .sortedByDescending { if (it.retro != null) it.lastPlayed else maxOf(it.lastPlayed, it.added) }
