@@ -316,6 +316,11 @@ object Settings {
         get() = data.optString("art").ifEmpty { "3d" }
         set(v) = set("art", v)
 
+    /** The app's pages wear the XMB look; off: DirectGames' own. */
+    var xmb: Boolean
+        get() = data.optString("theme") != "dg"
+        set(v) = set("theme", if (v) null else "dg")
+
     /** How the library looks, sideways ([wide]) and upright. */
     fun gameLayout(wide: Boolean) = GameLayout.of(data.optString(if (wide) "gamesWide" else "gamesTall"))
     fun setGameLayout(wide: Boolean, v: GameLayout) = set(if (wide) "gamesWide" else "gamesTall", v.name.takeIf { v != GameLayout.SHELF })

@@ -283,10 +283,10 @@ private fun Filters(all: List<String>, now: String, search: String, count: Int, 
     val state = rememberLazyListState()
     LaunchedEffect(now) { state.animateScrollToItem(all.indexOf(now).let { if (it < 3) 0 else it }) }
     @Composable fun chip(name: String?, picture: Int?, on: Boolean, said: String? = null, more: String? = null, tint: Boolean = false, onClick: () -> Unit) = Row(
-        Modifier.choice(RoundedCornerShape(50), onClick = onClick).background(if (on) Cyan else Color(0xA8101A2C)).height(38.dp).widthIn(min = 38.dp).padding(horizontal = if (name == null) 10.dp else 13.dp),
+        Modifier.choice(RoundedCornerShape(50), onClick = onClick).background(if (on) Cyan else Xmb.palette.chip).height(38.dp).widthIn(min = 38.dp).padding(horizontal = if (name == null) 10.dp else 13.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
     ) {
-        val ink = if (on) Color(0xFF00252C) else Color.White
+        val ink = if (on) Xmb.palette.onAccent else Color.White
         if (picture != null) Image(painterResource(picture), said?.let { Words.of(it) }, Modifier.size(17.dp), colorFilter = if (tint) androidx.compose.ui.graphics.ColorFilter.tint(ink) else null)
         if (name != null) Text(name, color = ink, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, style = MaterialTheme.typography.labelLarge)
         if (more != null) Name(more, color = ink.copy(alpha = 0.7f), maxLines = 1, style = MaterialTheme.typography.labelMedium)
@@ -317,7 +317,7 @@ private fun Filters(all: List<String>, now: String, search: String, count: Int, 
 private fun Kinds(open: Boolean, now: String, all: Map<String, Int>, onClose: () -> Unit, onPick: (String) -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     DropdownMenu(open, onClose, Modifier.width(260.dp).onPreviewKeyEvent { e -> if (e.key == Key.ButtonB) { if (e.type == KeyEventType.KeyUp) onClose(); true } else false },
-        offset = androidx.compose.ui.unit.DpOffset(0.dp, 6.dp), shape = shape, containerColor = Color(0xFA242937), border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))) {
+        offset = androidx.compose.ui.unit.DpOffset(0.dp, 6.dp), shape = shape, containerColor = Xmb.palette.menu, border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))) {
         val first = remember { FocusRequester() }
         LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
         Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -345,7 +345,7 @@ internal fun Setup(activity: MainActivity, onDone: () -> Unit) {
     var step by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     val first = remember { FocusRequester() }
-    var language by rememberSaveable { mutableStateOf(!Components.isUpdate() && Settings.language.isEmpty()) }
+    var language by rememberSaveable { mutableStateOf(!Components.isUpdate() && Settings.language.isEmpty() && !Settings.xmb) }
     fun begin() {
         problem = null; progress = 0f; step = "Unpacking"
         scope.launch {
@@ -376,7 +376,7 @@ internal fun Setup(activity: MainActivity, onDone: () -> Unit) {
             val p = progress
             if (p == null) {
                 PillButton("Set up for this phone", main = true, focus = first) { begin() }
-                PillButton(Words.languages[Words.language] ?: "English") { language = true }
+                if (!Settings.xmb) PillButton(Words.languages[Words.language] ?: "English") { language = true }
                 if (problem != null) PillButton("Share log") { scope.launch { runCatching { withContext(Dispatchers.IO) { Logs.packApp(activity) } }.onSuccess { Logs.share(activity, it) } } }
             } else {
                 if (p >= 0) LinearProgressIndicator({ p }, Modifier.width(240.dp)) else LinearProgressIndicator(Modifier.width(240.dp))

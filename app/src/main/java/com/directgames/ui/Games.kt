@@ -124,7 +124,7 @@ private class Aim(at: Int) {
 
 private val COVER = RoundedCornerShape(16.dp)
 private val SMALL = RoundedCornerShape(13.dp)
-private val PLAIN = Color(0xFF151C2E)
+private val PLAIN: Color get() = Xmb.palette.tile
 
 /** The library in the layout the user has chosen. [turn] goes up and down with the controller's triggers: to the next letter. [back] goes up when the controller has to come back to the games. */
 @Composable
@@ -464,7 +464,7 @@ internal fun ago(time: Long, now: Long = System.currentTimeMillis()): String? = 
 }.getOrNull()?.replaceFirstChar { it.uppercase() }
 
 /** Glass alone is lost on a bright picture. */
-private val DARK = Modifier.background(Night.copy(alpha = 0.42f), RoundedCornerShape(50))
+private val DARK: Modifier get() = Modifier.background(Night.copy(alpha = 0.42f), RoundedCornerShape(50))
 
 /** What can be done with the chosen game. [upright]: below each other; [few]: without the options, where there is little room. [up]: where the controller goes from here. */
 @Composable
@@ -533,7 +533,7 @@ private fun WideCard(g: Games, game: GameEntry, modifier: Modifier, focus: Focus
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Night.copy(alpha = 0.75f))))
         Image(logo, null, Modifier.align(Alignment.BottomStart).padding(11.dp).fillMaxWidth(0.52f).fillMaxHeight(0.42f), alignment = Alignment.BottomStart)
     }
-    if (game.onCard || game.id in g.clouds) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).background(Color(0xD90B0F1A), RoundedCornerShape(7.dp)).padding(horizontal = 5.dp).height(20.dp), contentAlignment = Alignment.Center) {
+    if (game.onCard || game.id in g.clouds) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).background(Night.copy(alpha = 0.85f), RoundedCornerShape(7.dp)).padding(horizontal = 5.dp).height(20.dp), contentAlignment = Alignment.Center) {
         if (game.onCard) Name("SD", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, lineHeight = 12.sp) else Image(painterResource(R.drawable.cloud), null, Modifier.size(12.dp))
     }
 }
@@ -605,7 +605,7 @@ private fun LetterBar(now: Char?, there: Set<Char>, upright: Boolean, modifier: 
     val pick by rememberUpdatedState(onLetter)
     val keys = showsKeys()
     @Composable fun sign(c: Char, m: Modifier, size: Float) = Box(m.then(if (c == now) Modifier.background(Cyan, RoundedCornerShape(7.dp)) else Modifier), contentAlignment = Alignment.Center) {
-        Name("$c", color = if (c == now) Color(0xFF00252C) else Color.White.copy(alpha = if (c in there) 0.8f else 0.28f), fontWeight = FontWeight.Bold, fontSize = size.sp, lineHeight = size.sp, maxLines = 1, softWrap = false)
+        Name("$c", color = if (c == now) Xmb.palette.onAccent else Color.White.copy(alpha = if (c in there) 0.8f else 0.28f), fontWeight = FontWeight.Bold, fontSize = size.sp, lineHeight = size.sp, maxLines = 1, softWrap = false)
     }
     val touch = Modifier.pointerInput(upright, turned) {
         awaitEachGesture {

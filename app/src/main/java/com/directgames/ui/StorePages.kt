@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -82,7 +83,7 @@ fun Tags(game: GameEntry, cloud: Boolean, modifier: Modifier = Modifier) {
     val card = game.onCard
     if (game.origin == null && game.app == null && !card && !cloud) return
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        @Composable fun tag(text: String?, picture: Int?) = Box(Modifier.background(Color(0xD90B0F1A), RoundedCornerShape(7.dp)).heightIn(min = 20.dp).widthIn(min = 20.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+        @Composable fun tag(text: String?, picture: Int?) = Box(Modifier.background(Night.copy(alpha = 0.85f), RoundedCornerShape(7.dp)).heightIn(min = 20.dp).widthIn(min = 20.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
             if (picture != null) Image(painterResource(picture), null, Modifier.size(12.dp))
             if (text != null) Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 1)
         }
@@ -180,7 +181,7 @@ private fun WebView.browser(agent: String?) {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) WebSettingsCompat.setRequestedWithHeaderOriginAllowList(this, emptySet())
     }
     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-    setBackgroundColor(0xFF121828.toInt())
+    setBackgroundColor(Xmb.palette.panel.toArgb())
     isFocusableInTouchMode = true
 }
 
