@@ -60,6 +60,7 @@ import com.directgames.core.Settings
 import com.directgames.core.Words
 import com.directgames.stores.Downloads
 import com.directgames.stores.Shelf
+import kotlinx.coroutines.launch
 
 /** What the XMB Home can ask for. */
 internal class HomeDoes(
@@ -140,13 +141,15 @@ internal fun XmbHome(games: List<GameEntry>, front: GameEntry?, search: String, 
         val first = remember { FocusRequester() }
         val at = games.indexOfFirst { it.id == front?.id }.coerceAtLeast(0)
         FocusFirst(card, games.isEmpty())
-        var was by remember { mutableStateOf(false) }
+        // Whether the controller has been taken to the options. Until it is there, and again until it is back, the card it
+        // was on keeps it: a controller with nowhere to stay goes to some other card, which would then be the chosen one.
+        var inOptions by remember { mutableStateOf(false) }
         LaunchedEffect(open) {
-            if (!open && !was) return@LaunchedEffect
-            was = open
-            if (open) list.animateScrollToItem(at)
+            if (!open && !inOptions) return@LaunchedEffect
+            if (open) launch { list.animateScrollToItem(at) }
             // What has just appeared can be chosen a moment later.
-            repeat(12) { withFrameNanos { }; if (runCatching { (if (open) first else card).requestFocus() }.getOrDefault(false)) return@LaunchedEffect }
+            for (i in 0 until 12) { withFrameNanos { }; if (runCatching { (if (open) first else card).requestFocus() }.getOrDefault(false)) break }
+            inOptions = open
         }
 
         if (games.isEmpty()) Column(Modifier.align(Alignment.Center), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
@@ -164,8 +167,8 @@ internal fun XmbHome(games: List<GameEntry>, front: GameEntry?, search: String, 
                 val width = cover * (if (wide) 460f / 215f else 2f / 3f) * size
                 Column(Modifier.width(width)) {
                     Box(
-                        Modifier.size(width, cover * size).then(if (chosen) Modifier.focusRequester(card) else Modifier).focusProperties { canFocus = !open }
-                            .onFocusChanged { if (it.isFocused) does.front(g) }.clip(CORNER)
+                        Modifier.size(width, cover * size).then(if (chosen) Modifier.focusRequester(card) else Modifier).focusProperties { canFocus = !open || chosen && !inOptions }
+                            .onFocusChanged { if (it.isFocused && !open && !inOptions) does.front(g) }.clip(CORNER)
                             .combinedClickable(onLongClick = { does.front(g); onOpen(true) }) { if (!chosen) { does.front(g); onOpen(false) } else onOpen(!open) }
                             .semantics { contentDescription = g.name }.background(Xmb.palette.tile)
                             .then(if (chosen) Modifier.border(2.dp, Color.White.copy(alpha = 0.85f), CORNER) else Modifier),
