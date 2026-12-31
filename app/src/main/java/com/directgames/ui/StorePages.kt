@@ -612,10 +612,11 @@ fun GuardSheet(game: GameEntry, onClose: () -> Unit, onStart: () -> Unit) {
 @Composable
 fun StartSheet(activity: MainActivity, game: GameEntry, onClose: () -> Unit, onStart: (String, Boolean, Boolean?) -> Unit) {
     val rockstar = remember { Rockstar.on(game) }
-    // These ask for what is played today, so the answer is not kept by itself.
+    // These ask for what is played today.
     val splits = remember { com.directgames.core.BattlEye.splits(game) }
     var how by remember { mutableStateOf(if (rockstar) Rockstar.way(game.origin!!).ifEmpty { "lite" } else "lite") }
-    var keep by remember { mutableStateOf(!splits) }
+    // Off until the user turns it on.
+    var keep by remember { mutableStateOf(false) }
     var offline by remember { mutableStateOf(!rockstar && game.origin?.options?.get("offline") == "on") }
     val guarded = remember { com.directgames.core.BattlEye.there(game) }
     var battleye by remember { mutableStateOf(com.directgames.core.BattlEye.on(game)) }

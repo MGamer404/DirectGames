@@ -551,6 +551,8 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             for (t in listOf("Rockstar only", "Remember")) rule.onNodeWithText(t).assertExists()
             for (t in listOf("SteamLite", "Goldberg", "Game .exe", "Start offline", "BattlEye")) rule.onNodeWithText(t).assertDoesNotExist()
             rule.onNodeWithText("Rockstar only").performClick(); rule.waitForIdle()
+            // Nothing is kept unless Remember is turned on.
+            rule.onNodeWithText("Remember").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Start").performClick(); rule.waitForIdle()
             assertEquals("goldberg" to "off", Library.load().first { it.id == "g1" }.origin!!.options.let { it["start"] to it["offline"] })
         } finally { Shelf.accounts.remove(StoreId.ROCKSTAR); exe.parentFile!!.deleteRecursively() }
