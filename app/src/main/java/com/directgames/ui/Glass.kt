@@ -362,7 +362,7 @@ fun Sheets(floor: Floor) {
 private fun OwnWindow(onClose: () -> Unit, content: @Composable () -> Unit) {
     val floor = LocalFloor.current
     if (floor == null) {
-        Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) { SameSize {
+        Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) { SameSize {
             // A panel is a window of its own; without this it brings Android's bars back.
             val view = LocalView.current
             SideEffect { (view.parent as? DialogWindowProvider)?.window?.whole() }
@@ -380,7 +380,6 @@ private fun OwnWindow(onClose: () -> Unit, content: @Composable () -> Unit) {
     }
 }
 
-/** A panel over the page. Always closes by touch (✕, outside) and with B; long content scrolls. */
 /** A line right across a panel, over its padding. */
 @Composable
 private fun PanelRule() = Spacer(Modifier.fillMaxWidth().height(1.dp).drawBehind {
@@ -388,6 +387,7 @@ private fun PanelRule() = Spacer(Modifier.fillMaxWidth().height(1.dp).drawBehind
     drawRect(Color.White.copy(alpha = 0.16f), Offset(-out, 0f), Size(size.width + out * 2, size.height))
 })
 
+/** A panel over the page. Closes with ✕ (Cancel in the XMB look) and with B, never by a touch beside it; long content scrolls. */
 @Composable
 fun Sheet(title: String, onClose: () -> Unit, scroll: Boolean = true, tabs: List<String> = emptyList(), tab: Int = 0, onTab: (Int) -> Unit = {}, /** Changes when the content does: the controller is put on it anew. */ part: Any? = null, /** Stands above the tabs. */ top: (@Composable () -> Unit)? = null, width: Dp = 520.dp, /** Stands beside the ✕. */ action: (@Composable () -> Unit)? = null, bottom: (@Composable RowScope.() -> Unit)? = null, /** The XMB look has a Cancel button at the bottom; not where there is nothing to cancel, or the buttons have one. */ cancel: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     // The place in the code tells sheets with the same title apart.
@@ -399,15 +399,15 @@ fun Sheet(title: String, onClose: () -> Unit, scroll: Boolean = true, tabs: List
         val start = remember { FocusRequester() }
         val picks = remember(tab, stay) { Picks(stay.unfolded) }
         FocusFirst(start, Triple(title, tab, part), stay.lines.focus)
-        Box(Modifier.fillMaxSize().pointerInput(onClose) { detectTapGestures { onClose() } }.safeDrawingPadding().padding(12.dp), contentAlignment = if (tabs.isEmpty()) Alignment.Center else Alignment.TopCenter) {
+        // Touches beside the panel end here: the page under it (on a Floor) must not get them.
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }.safeDrawingPadding().padding(12.dp), contentAlignment = if (tabs.isEmpty()) Alignment.Center else Alignment.TopCenter) {
             Column(
-                // Taps on the panel itself must not close it.
                 Modifier.widthIn(max = width).fillMaxWidth()
                     .onPreviewKeyEvent { e ->
                         val step = if (tabs.isEmpty()) 0 else shoulder(e)
                         if (step != 0 && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) onTab((tab + step + tabs.size) % tabs.size)
                         step != 0
-                    }.pointerInput(Unit) { detectTapGestures { } }
+                    }
                     .clip(RoundedCornerShape(24.dp)).background(Xmb.palette.panel).glass(RoundedCornerShape(24.dp), 0.6f).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {

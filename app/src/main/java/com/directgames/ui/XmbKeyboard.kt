@@ -9,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
@@ -84,7 +87,7 @@ private class Keys {
     val shift get() = held || axis || once
 }
 
-/** The keyboard in a window of its own along the bottom; a tap beside it closes it. */
+/** The keyboard in a window of its own along the bottom; a tap beside it closes it, a swipe does not. */
 @Composable
 internal fun XmbKeyboardPanel(input: XmbKeyboardInput, onClose: () -> Unit, onSystemKeyboard: () -> Unit) {
     val keys = remember { Keys() }
@@ -108,6 +111,16 @@ internal fun XmbKeyboardPanel(input: XmbKeyboardInput, onClose: () -> Unit, onSy
             Board(input, keys, onClose, onSystemKeyboard) { motion = it }
         }
     } }
+}
+
+/** A finger that goes down and comes up again about where it was. One that travels, as to pull the notifications down, is none. */
+private suspend fun PointerInputScope.tapInPlace(tap: () -> Unit) = awaitEachGesture {
+    val down = awaitFirstDown()
+    while (true) {
+        val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+        if (c.isConsumed || (c.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+        if (!c.pressed) { tap(); break }
+    }
 }
 
 @Composable
@@ -169,7 +182,7 @@ private fun Board(input: XmbKeyboardInput, keys: Keys, onClose: () -> Unit, onSy
     val start = remember { FocusRequester() }
     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { start.requestFocus() } }
 
-    Box(Modifier.fillMaxSize().onPreviewKeyEvent { button(it.nativeKeyEvent) }.pointerInput(Unit) { detectTapGestures { close() } }, contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { button(it.nativeKeyEvent) }.pointerInput(Unit) { tapInPlace { close() } }, contentAlignment = Alignment.BottomCenter) {
         Column(Modifier.width(m.dp(1566)).height(m.dp(407)).background(BODY).pointerInput(Unit) { detectTapGestures { } }.padding(m.dp(10)), Arrangement.spacedBy(m.dp(11)), Alignment.CenterHorizontally) {
             // What has been typed, with the cursor.
             val value = input.value
