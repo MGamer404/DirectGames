@@ -289,6 +289,12 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         } finally { Settings.language = ""; com.directgames.core.Words.take("en", "{}") }
     }
 
+    @Test fun `an added game says when, and still counts as never played`() {
+        val g = Library.add(File("/storage/emulated/0/new/New.exe"), "New")
+        val kept = Library.load().first { it.id == g.id }
+        assertTrue(kept.added > 0); assertEquals(0L, kept.lastPlayed)
+    }
+
     private fun speaks(l: String) { com.directgames.core.Words.take(l, File("src/main/text/words/$l.json").readText()); rule.waitForIdle() }
     private fun w(t: String) = com.directgames.core.Words.of(t)
 

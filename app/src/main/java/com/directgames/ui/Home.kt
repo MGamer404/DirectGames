@@ -126,7 +126,8 @@ fun Home(activity: MainActivity) {
     }
     val clouds = remember(owned) { owned[StoreId.XBOX.ordinal].orEmpty().filter { it.cloud != null }.map(Shelf::id).toSet() }
     // The XMB Home holds what is installed or was added, and pinned streams.
-    val shelf = remember(mine, search) { mine.filter { (it.here || it.streamed) && (search.isBlank() || it.name.contains(search.trim(), true)) } }
+    // A game just added stands first, as if it had just been played.
+    val shelf = remember(mine, search) { mine.filter { (it.here || it.streamed) && (search.isBlank() || it.name.contains(search.trim(), true)) }.sortedByDescending { maxOf(it.lastPlayed, it.added) } }
     val cycle by activity.cycle
     var cycled by remember { mutableIntStateOf(cycle) }
     LaunchedEffect(cycle) { if (cycle != cycled) { cycled = cycle; if (page == 0) { if (Xmb.on) searching = true else filter(filters[(filters.indexOf(filter) + 1) % filters.size]) } } }
