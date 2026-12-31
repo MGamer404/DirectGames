@@ -229,7 +229,7 @@ object Settings {
         get() = data.optString("ignored")
         set(v) = set("ignored", v)
     /** Where new versions are looked for; only a test changes it, in the file. */
-    val updates: String get() = data.optString("updates").ifEmpty { "The412Banner/DirectGames" }
+    val updates: String get() = data.optString("updates").ifEmpty { "MGamer404/DirectGames" }
 
     /** Friends at this store see the user; at Steam chat works only then. */
     fun online(s: com.directgames.stores.StoreId) = data.optBoolean(s.name.lowercase() + "Online")
