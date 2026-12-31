@@ -92,6 +92,8 @@ object Downloads {
     fun wipe(folder: File) {
         require(ours(folder))
         going { it - folder.path + folder.path }
+        // The note first: a deletion that is cut short then goes on, and nothing takes the rest for a game.
+        SteamLibraries.wiped(folder)
         Wipe.folder(folder, folder.parentFile!!)
         going { it - folder.path }
     }
@@ -102,25 +104,31 @@ object Downloads {
     private fun goOn() {
         for (p in going { it }) File(p).let { d ->
             // What was installed there again meanwhile stays.
-            if (ours(d) && Library.load().none { within(it, d) } && items.none { it.folder == d }) runCatching { wipe(d) } else going { it - p }
+            if (ours(d) && !SteamLibraries.claimed(d) && Library.load().none { within(it, d) } && items.none { it.folder == d }) runCatching { wipe(d) } else going { it - p }
         }
     }
 
     /** Whether [i]'s folder holds nothing but an unfinished download. */
-    fun part(i: Item) = !i.update && ours(i.folder) && i.folder.isDirectory && Library.load().none { it.id == i.id || within(it, i.folder) } && items.none { it !== i && it.folder == i.folder }
+    fun part(i: Item) = !i.update && ours(i.folder) && i.folder.isDirectory && (SteamLibraries.of(i.folder) == null || File(i.folder, FRESH).isFile && !SteamLibraries.claimed(i.folder)) && Library.load().none { it.id == i.id || within(it, i.folder) } && items.none { it !== i && it.folder == i.folder }
     private fun within(g: GameEntry, dir: File) = g.exe.startsWith(dir.path + "/")
     /** Where installed games go, on every storage. Not upstream's folder, so that neither app removes the other's games. */
     internal const val GAMES = "DirectGames XMB/Games"
 
-    private fun ours(dir: File) = dir.parentFile?.path?.endsWith("/$GAMES") == true && dir.name.isNotEmpty() && dir.name != ".."
+    /** Left in a library folder that this list made itself: only such a one goes with an unfinished download. */
+    private const val FRESH = ".directgames.made"
+
+    private fun ours(dir: File) = dir.parentFile?.path?.endsWith("/$GAMES") == true && dir.name.isNotEmpty() && dir.name != ".." || SteamLibraries.of(dir) != null
     /** Whether it is one of the folders this list makes. */
     internal fun made(dir: File) = ours(dir)
     fun first(i: Item) { val at = items.indexOf(i); if (at > 0) { items.removeAt(at); items.add(0, i); save() } }
 
-    fun folder(volume: File, title: String) = File(volume, "$GAMES/" + title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "").replace(Regex("\\s+"), " ").trim(' ', '.').ifEmpty { "Game" })
+    fun folder(volume: File, title: String) = File(volume, "$GAMES/" + named(title))
+    /** In a library folder the game lies where Steam would put it, under Steam's name for it. */
+    fun inLibrary(root: File, dir: String, title: String) = File(SteamLibraries.common(root), named(dir.ifEmpty { title }))
+    private fun named(title: String) = title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "").replace(Regex("\\s+"), " ").trim(' ', '.').ifEmpty { "Game" }
 
     /** The folder of an installed game that this list has made, and nothing else. */
-    fun ours(game: GameEntry): File? = (game.origin?.options?.get("place")?.let { File(it) } ?: if (game.mac) com.directgames.core.Mac.bundle(File(game.exe))?.parentFile else null)?.takeIf { d -> ours(d) && d.isDirectory && Library.load().none { it.id != game.id && within(it, d) } }
+    fun ours(game: GameEntry): File? = (game.origin?.options?.get("place")?.let { File(it) } ?: if (game.mac) com.directgames.core.Mac.bundle(File(game.exe))?.parentFile else null)?.takeIf { d -> ours(d) && !SteamLibraries.shared(d, game.origin?.app.orEmpty()) && d.isDirectory && Library.load().none { it.id != game.id && within(it, d) } }
 
     @Synchronized private fun start() {
         if (worker?.isAlive == true) return
@@ -158,7 +166,9 @@ object Downloads {
             while (i.folder.path in going { it }) { i.says = "Deleting old files"; Thread.sleep(300) }
             while (com.directgames.core.Move.current?.from == i.folder) { i.says = "The game is being moved"; Thread.sleep(300) }
             i.says = null
+            val fresh = i.folder.list().isNullOrEmpty()
             i.folder.mkdirs()
+            if (fresh && SteamLibraries.of(i.folder) != null) File(i.folder, FRESH).writeText("")
             val r = Shelf.store(i.game.store).install(i.game, i.folder, i.language, i.extras, i.id)
             finish(i, r)
             i.state = State.DONE
@@ -176,6 +186,8 @@ object Downloads {
         val origin = Origin(i.game.store, i.game.app, r.optString("version"), (old?.origin?.options ?: emptyMap()) - "branch" + (i.game.release?.let { mapOf("branch" to it) } ?: emptyMap()) + options + mapOf("place" to i.folder.path) + (if (mac != null) mapOf("os" to Owned.MAC) else emptyMap()) + (i.language?.let { mapOf("language" to it) } ?: emptyMap()) + if (i.extras.isEmpty()) emptyMap() else mapOf("extras" to i.extras.joinToString("\n")))
         val entry = old?.copy(exe = exe.path, origin = origin) ?: GameEntry(i.id, i.game.title, exe.path, r.optString("arguments"), steam = i.game.steam, origin = origin, mac = mac != null, added = System.currentTimeMillis())
         Library.put(entry)
+        // Steam's note beside it, for other clients.
+        if (SteamLibraries.of(i.folder) != null) SteamLibraries.sync()
         finished?.invoke(entry)
     }
 

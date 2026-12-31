@@ -1,0 +1,99 @@
+package com.directgames
+
+import androidx.test.core.app.ApplicationProvider
+import com.directgames.core.Library
+import com.directgames.core.Paths
+import com.directgames.stores.Downloads
+import com.directgames.stores.SteamLibraries
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** Steam library folders: what is found in them, what is written into them and, above all, what may be deleted there. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
+class LibrariesTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    @Before fun start() {
+        Paths.init(ApplicationProvider.getApplicationContext<android.app.Application>().apply { applicationInfo.nativeLibraryDir = "/tmp" })
+        for (f in SteamLibraries.folders()) SteamLibraries.remove(f)
+        for (g in Library.load()) Library.remove(g, deleteSaves = false)
+    }
+
+    private fun put(dir: File, path: String, text: String = path) = File(dir, path).apply { parentFile!!.mkdirs(); writeText(text) }
+
+    /** As Steam writes it. */
+    private fun note(root: File, app: Int, dir: String, name: String = dir, flags: Int = 4) =
+        put(root, "steamapps/appmanifest_$app.acf", "\"AppState\"\n{\n\t\"appid\"\t\t\"$app\"\n\t\"name\"\t\t\"$name\"\n\t\"StateFlags\"\t\t\"$flags\"\n\t\"installdir\"\t\t\"$dir\"\n\t\"buildid\"\t\t\"7\"\n}\n")
+
+    @Test fun `a folder inside a library means the library`() {
+        val root = temp.newFolder("lib")
+        File(root, "steamapps/common").mkdirs()
+        assertNull(SteamLibraries.add(File(root, "steamapps/common")))
+        assertEquals(listOf(root), SteamLibraries.folders())
+        assertEquals("This folder is there already", SteamLibraries.add(File(root, "steamapps")))
+        assertEquals("That folder does not exist", SteamLibraries.add(File(root, "nothing")))
+    }
+
+    @Test fun `what another client installed is listed, and goes when it goes`() {
+        val root = temp.newFolder("lib")
+        put(root, "steamapps/common/Portal/portal.exe")
+        note(root, 400, "Portal")
+        put(root, "steamapps/common/Half/half.exe")
+        note(root, 70, "Half", flags = 1026)
+        put(root, "steamapps/common/Proton 9/proton.exe")
+        note(root, 2805730, "Proton 9", "Proton 9.0")
+        // A name that leads out of the library is not believed.
+        note(root, 5, "..")
+        assertNull(SteamLibraries.add(root))
+        assertTrue(SteamLibraries.sync())
+        val g = Library.load().single()
+        assertEquals("own-steam-400", g.id); assertEquals("Portal", g.name); assertEquals("on", g.origin!!.options["found"])
+        assertEquals(File(root, "steamapps/common/Portal/portal.exe").path, g.exe)
+        assertFalse(SteamLibraries.sync())
+        File(root, "steamapps/common/Portal").deleteRecursively()
+        assertTrue(SteamLibraries.sync())
+        assertTrue(Library.load().isEmpty())
+    }
+
+    @Test fun `only a folder that is one game's alone is deleted, with its note`() {
+        val root = temp.newFolder("lib")
+        val game = File(root, "steamapps/common/Portal")
+        put(game, "portal.exe")
+        val mine = put(root, "steamapps/common/Other/other.exe")
+        val kept = note(root, 400, "Portal")
+        assertNull(SteamLibraries.add(root))
+        SteamLibraries.sync()
+        val g = Library.load().single()
+        assertEquals(game, Downloads.ours(g))
+        // Another game's note names the same folder: it stays.
+        val second = note(root, 401, "Portal")
+        assertNull(Downloads.ours(g))
+        second.delete()
+        Downloads.wipe(game)
+        assertFalse(game.exists()); assertFalse(kept.exists()); assertTrue(mine.exists())
+    }
+
+    @Test fun `a game installed here gets Steam's note, which goes with the folder`() {
+        val root = temp.newFolder("lib")
+        assertNull(SteamLibraries.add(root))
+        val game = File(root, "steamapps/common/Portal")
+        put(game, "portal.exe")
+        put(game, ".directgames.json", """{"done":true,"title":"Portal","have":{"401":"123"}}""")
+        Library.put(com.directgames.core.GameEntry("own-steam-400", "Portal", File(game, "portal.exe").path,
+            origin = com.directgames.stores.Origin(com.directgames.stores.StoreId.STEAM, "400", "7", mapOf("place" to game.path))))
+        SteamLibraries.sync()
+        val m = SteamLibraries.manifests(root).single()
+        assertEquals("400", m.app); assertEquals("Portal", m.dir); assertTrue(m.installed); assertTrue(m.ours); assertEquals("7", m.build)
+        game.deleteRecursively()
+        SteamLibraries.sync()
+        assertTrue(SteamLibraries.manifests(root).isEmpty())
+    }
+}

@@ -230,7 +230,8 @@ internal fun GameStorageSheet(activity: MainActivity, start: GameEntry, onClose:
     LaunchedEffect(job == null) { if (job == null) withContext(Dispatchers.IO) { Library.load().firstOrNull { it.id == game.id } }?.let { if (it.exe != game.exe) { game = it; onChange(it) }; version++ } }
     val places = remember(version) { storages(activity) }
     val here = remember(game.exe, places) { Space.on(game.exe, places) { it.dir } }
-    val ours = remember(game.exe, version) { Downloads.ours(game) != null }
+    // Moving a game another app installed would take it from that app.
+    val ours = remember(game.exe, version) { Downloads.ours(game) != null && game.origin?.options?.get("found") != "on" }
     val bytes by produceState(Details.size(game), game.exe) { value = withContext(Dispatchers.IO) { runCatching { Details.measure(game, null) { isActive } }.getOrNull() } ?: value }
     val code by produceState<Long?>(null, version) { value = withContext(Dispatchers.IO) { Space.code(game) { isActive } } }
     val backups = looked(version) { Saves.list(game) }

@@ -192,7 +192,7 @@ impl Epic {
         for (d, b) in dlc.iter().zip(hold(&builds).iter()) {
             if let Some(b) = b { let all: Vec<usize> = (0..b.list.files.len()).collect(); extras.push(Part { id: format!("dlc:{}", d.app), name: d.title.clone(), bytes: size(&b.list, &all), download: net(&b.list, &all), on: false }); }
         }
-        Ok(Offer { version: b.version.clone(), bytes: base, download: load, languages, extras, shared })
+        Ok(Offer { version: b.version.clone(), bytes: base, download: load, languages, extras, shared, ..Default::default() })
     }
 
     pub(super) fn bring(&self, game: &Owned, wish: &Wish, task: &dyn Task) -> Res<Installed> {
