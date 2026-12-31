@@ -19,6 +19,8 @@ object SteamAccounts {
     internal var kept: () -> JSONObject = { Vault("steam").read() }
     internal var swap: (JSONObject) -> Unit = { Shelf.store(StoreId.STEAM).ask("switch", JSONObject().put("to", it)) }
     internal var saved = Vault("steam-accounts")
+    /** Game by game, whom Goldberg named at its first start. */
+    internal var named = Vault("steam-goldberg")
 
     private fun id(of: JSONObject) = if (of.optString("token").isEmpty()) "" else of.optString("id")
     private fun name(of: JSONObject) = listOf(of.optString("persona"), of.optString("name")).firstOrNull { it.isNotEmpty() } ?: "Steam"
@@ -74,6 +76,21 @@ object SteamAccounts {
     }
 
     private fun has(list: File, app: String) = runCatching { JSONArray(list.readText()).let { all -> (0 until all.length()).any { all.getJSONObject(it).optString("app") == app } } }.getOrDefault(false)
+
+    /**
+     * The number and name Goldberg writes for a game: the first added account that has it, else the one in use; both empty
+     * for Goldberg's own. Settled at the game's first start and kept, as saves may be named after it.
+     */
+    @Synchronized fun goldberg(app: String): Pair<String, String> {
+        named.read().optJSONObject(app)?.let { return it.optString("id") to it.optString("name") }
+        remember()
+        val mine = current()
+        val all = saved.read()
+        val id = all.keys().asSequence().firstOrNull { if (it == mine) Shelf.owned[StoreId.STEAM].orEmpty().any { o -> o.app == app } else has(games(it), app) } ?: mine
+        val name = all.optJSONObject(id)?.optString("name").orEmpty()
+        named.write(JSONObject(named.read().toString()).put(app, JSONObject().put("id", id).put("name", name)))
+        return id to name
+    }
 
     /** Only SteamLite signs in to Steam and so needs the account that has the game; Goldberg and the game's own program need none. */
     fun lite(game: GameEntry, /** What was just chosen; null: what the game keeps. */ how: String? = null, battleye: Boolean? = null): Boolean {

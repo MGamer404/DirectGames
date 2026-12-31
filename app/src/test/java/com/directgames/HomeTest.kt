@@ -296,6 +296,7 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             val accounts = com.directgames.stores.SteamAccounts
             val (keeps, swaps, keep) = Triple(accounts.kept, accounts.swap, accounts.saved)
             val name = Shelf.name
+            val named = accounts.named
             val (had, called) = Shelf.owned[StoreId.STEAM]!! to Shelf.accounts[StoreId.STEAM]!!
             var on = org.json.JSONObject("""{"id":"1","token":"a","persona":"player"}""")
             accounts.kept = { on }; accounts.swap = { on = it }; Shelf.name = { on.optString("persona").ifEmpty { null } }
@@ -313,15 +314,21 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
                     assertEquals(how, needs, accounts.lite(game, how))
                     assertEquals(how, needs, accounts.lite(game.copy(origin = game.origin!!.copy(options = mapOf("start" to how)))))
                 }
+                // Goldberg keeps the account it first named for a game: the owner's, else the one in use.
+                accounts.named = com.directgames.stores.Vault("steam-goldberg-test", object : com.directgames.stores.Vault.Seal { override fun close(open: ByteArray) = open; override fun open(closed: ByteArray) = closed })
+                accounts.named.write(org.json.JSONObject())
+                assertEquals("2", accounts.goldberg("77").first)
+                assertEquals("1", accounts.goldberg("88").first)
                 rule.onNodeWithText("⇄  player").performClick()
                 rule.waitUntil(5_000) { rule.onAllNodesWithText("Second one").fetchSemanticsNodes().isNotEmpty() }; shot("xmb-accounts")
                 rule.onNodeWithText("Second one").performClick()
                 rule.waitUntil(5_000) { on.optString("id") == "2" && com.directgames.stores.Shelf.accounts[StoreId.STEAM] == "Second one" }
                 assertEquals(setOf("1", "2"), accounts.saved.read().keys().asSequence().toSet())
+                assertEquals("1", accounts.goldberg("88").first)
                 rule.waitForIdle()
                 // And back, for what follows.
                 scene.onActivity { accounts.use("1") }; rule.waitForIdle()
-            } finally { accounts.kept = keeps; accounts.swap = swaps; accounts.saved = keep; Shelf.name = name; Shelf.owned[StoreId.STEAM] = had; Shelf.accounts[StoreId.STEAM] = called; Shelf.problems.remove(StoreId.STEAM) }
+            } finally { accounts.kept = keeps; accounts.swap = swaps; accounts.saved = keep; accounts.named = named; Shelf.name = name; Shelf.owned[StoreId.STEAM] = had; Shelf.accounts[StoreId.STEAM] = called; Shelf.problems.remove(StoreId.STEAM) }
             rule.waitForIdle()
             rule.onNodeWithText("‹  Back").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Steam · 3").assertDoesNotExist()
