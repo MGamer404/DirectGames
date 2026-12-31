@@ -1,5 +1,6 @@
 package com.directgames.ui
 
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import com.directgames.stores.SteamRatings
 import androidx.activity.compose.BackHandler
@@ -76,6 +77,9 @@ internal fun XmbStoreGrid(store: StoreId, library: List<GameEntry>, covered: Boo
     // Heading by heading, in the order the games stand.
     val groups = remember(games, byRating, learned) { if (byRating) games.groupBy { SteamRatings.group(rating(it)) }.toList() else listOf(null to games) }
     var shown by rememberSaveable(store) { mutableStateOf<String?>(null) }
+    // A new order begins at its top; else the grid holds on to the game that was there. Not once a game has been chosen.
+    val grid = rememberLazyGridState()
+    LaunchedEffect(byRating, learned) { if (shown == null) grid.scrollToItem(0) }
     val front = games.firstOrNull { it.id == shown } ?: games.firstOrNull()
     // The large picture comes when one stays with a game.
     LaunchedEffect(front?.id) { val g = front ?: return@LaunchedEffect; delay(300); if (!g.art.isFile) withContext(Shelf.few) { Shelf.fetch(g, true) } }
@@ -113,7 +117,7 @@ internal fun XmbStoreGrid(store: StoreId, library: List<GameEntry>, covered: Boo
             if (games.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(if (Shelf.reading[store] == true) "Looking…" else "No games found", color = Color.White, fontSize = m.sp(36), style = MaterialTheme.typography.headlineMedium)
             } else LazyVerticalGrid(
-                GridCells.Fixed(6), Modifier.weight(1f).fillMaxWidth(),
+                GridCells.Fixed(6), Modifier.weight(1f).fillMaxWidth(), state = grid,
                 contentPadding = PaddingValues(start = m.dp(95), end = m.dp(95), top = m.dp(14), bottom = m.dp(30)),
                 horizontalArrangement = Arrangement.spacedBy(m.dp(23)), verticalArrangement = Arrangement.spacedBy(m.dp(23)),
             ) {
