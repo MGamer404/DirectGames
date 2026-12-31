@@ -1,5 +1,7 @@
 package com.directgames.ui
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import android.graphics.BitmapFactory
 import com.directgames.core.Words
 import android.os.Build
@@ -379,8 +381,15 @@ private fun OwnWindow(onClose: () -> Unit, content: @Composable () -> Unit) {
 }
 
 /** A panel over the page. Always closes by touch (✕, outside) and with B; long content scrolls. */
+/** A line right across a panel, over its padding. */
 @Composable
-fun Sheet(title: String, onClose: () -> Unit, scroll: Boolean = true, tabs: List<String> = emptyList(), tab: Int = 0, onTab: (Int) -> Unit = {}, /** Changes when the content does: the controller is put on it anew. */ part: Any? = null, /** Stands above the tabs. */ top: (@Composable () -> Unit)? = null, width: Dp = 520.dp, /** Stands beside the ✕. */ action: (@Composable () -> Unit)? = null, bottom: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+private fun PanelRule() = Spacer(Modifier.fillMaxWidth().height(1.dp).drawBehind {
+    val out = 14.dp.toPx()
+    drawRect(Color.White.copy(alpha = 0.16f), Offset(-out, 0f), Size(size.width + out * 2, size.height))
+})
+
+@Composable
+fun Sheet(title: String, onClose: () -> Unit, scroll: Boolean = true, tabs: List<String> = emptyList(), tab: Int = 0, onTab: (Int) -> Unit = {}, /** Changes when the content does: the controller is put on it anew. */ part: Any? = null, /** Stands above the tabs. */ top: (@Composable () -> Unit)? = null, width: Dp = 520.dp, /** Stands beside the ✕. */ action: (@Composable () -> Unit)? = null, bottom: (@Composable RowScope.() -> Unit)? = null, /** The XMB look has a Cancel button at the bottom; not where there is nothing to cancel, or the buttons have one. */ cancel: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     // The place in the code tells sheets with the same title apart.
     val stays = LocalStays.current
     val key = listOf(currentCompositeKeyHashCode, title, tab, part)
@@ -405,15 +414,26 @@ fun Sheet(title: String, onClose: () -> Unit, scroll: Boolean = true, tabs: List
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (action != null) { action(); Spacer(Modifier.width(6.dp)) }
-                    Box(Modifier.size(48.dp).choice(RoundedCornerShape(50), onClick = onClose), contentAlignment = Alignment.Center) { Text("✕", color = Color.White) }
+                    // The XMB look closes from the bottom.
+                    if (!Xmb.on) Box(Modifier.size(48.dp).choice(RoundedCornerShape(50), onClick = onClose), contentAlignment = Alignment.Center) { Text("✕", color = Color.White) }
                 }
+                if (Xmb.on) PanelRule()
                 top?.invoke()
                 if (tabs.isNotEmpty()) TabRow(tabs, tab, keys = 1, onPick = onTab)
                 CompositionLocalProvider(LocalPicks provides picks, LocalStay provides stay, LocalLines provides stay.lines, LocalPlace provides null) {
                     val list = Modifier.weight(1f, fill = false).focusRequester(start).focusGroup()
                     if (scroll) Lines(stay.place, list, content) else Column(list, verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
                 }
-                if (bottom != null) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), content = bottom)
+                if (Xmb.on) {
+                    PanelRule()
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                        Box(Modifier.padding(start = 6.dp)) { Hint("B", "Back", onClose) }
+                        Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp, Alignment.End), Alignment.CenterVertically) {
+                            if (cancel) PillButton("Cancel") { onClose() }
+                            bottom?.invoke(this)
+                        }
+                    }
+                } else if (bottom != null) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), content = bottom)
             }
         }
     }

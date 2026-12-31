@@ -84,7 +84,7 @@ private fun LotSheet(activity: MainActivity, start: RetroSaves.Lot, onClose: () 
     }
     val b = backup; val s = slot
     when {
-        busy -> Sheet(lot.title, {}) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
+        busy -> Sheet(lot.title, {}, cancel = false) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
         b != null -> Sheet(day(b.date), { backup = null }) {
             Line("Restore") { run("Restored") { RetroSaves.restore(lot, b.file) } }
             Line("Delete", warn = true) { b.file.delete(); list = RetroSaves.list(lot); backup = null }

@@ -167,7 +167,7 @@ private fun PortTile(l: PortLine, focus: FocusRequester?, onClick: () -> Unit) {
 @Composable
 internal fun PortRow(j: Ports.Job, onClick: () -> Unit = {}) = LoadRow({ Drawn(R.drawable.android_game, 18) }, j.title, if (j.total > 0 || j.state == Ports.State.LOADING) j.part else null, portWork(j), false, percent = j.total > 0, onClick = onClick)
 
-private fun portWork(j: Ports.Job): String = j.says ?: if (j.state == Ports.State.WAITING) "Waiting" else listOfNotNull(
+internal fun portWork(j: Ports.Job): String = j.says ?: if (j.state == Ports.State.WAITING) "Waiting" else listOfNotNull(
     if (j.speed > 0) "${"%.1f".format(j.speed / 1e6)} MB/s" else Words.of("Starting"), if (j.total > 0) Words.of("{} of {}", Words.of(size(j.done)), Words.of(size(j.total))) else null).joinToString(" · ")
 
 /** Where the game's files can come from. */
