@@ -412,6 +412,7 @@ fun SettingsPage(activity: MainActivity, files: (() -> Unit) -> Unit) {
                         Group("Device") {
                         Line("Storage", looked(version) { Words.of("{} free", Words.of(size(Downloads.free(android.os.Environment.getExternalStorageDirectory())))) }) { open = "storage" }
                         Line("Device info") { open = "device" }
+                        Line("Steam library folders") { steamLibraries = true }
                         Fold("Logs", onOff(Settings.logs)) {
                             Line("Record logs", onOff(Settings.logs)) { if (Settings.logs) { Settings.logs = false; version++ } else files { Settings.logs = true; version++ } }
                             val own = Settings.logPlace.takeIf { it != Logs.DOCUMENTS && it != Logs.DOWNLOADS }
@@ -610,7 +611,10 @@ internal fun RemoveSheet(activity: MainActivity, game: GameEntry, onClose: () ->
                 onGone()
             }
         }
-    }) { if (game.app == null) Line("Delete its saves too", chosen = saves) { saves = !saves } }
+    }) {
+        if (files != null && game.origin?.options?.get("found") == "on") Text("Another app installed this game. Uninstalling deletes its files, so that app loses it too.", Modifier.padding(12.dp), color = androidx.compose.ui.graphics.Color.White)
+        if (game.app == null) Line("Delete its saves too", chosen = saves) { saves = !saves }
+    }
 }
 
 /** Sends the logs of one game; nothing before its first start. */

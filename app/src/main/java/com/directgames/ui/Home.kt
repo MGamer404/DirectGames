@@ -76,6 +76,8 @@ fun Home(activity: MainActivity) {
     var games by remember { mutableStateOf(Library.load()) }
     LaunchedEffect(visits) { games = withContext(Dispatchers.IO) { Library.load() } }
     fun reload() { games = Library.load() }
+    // What other Steam clients have put into the library folders, or taken out.
+    LaunchedEffect(visits, librariesChanged) { if (withContext(Dispatchers.IO) { runCatching { com.directgames.stores.SteamLibraries.sync() }.getOrDefault(false) }) reload() }
     val signer = rememberCoroutineScope()
     var shown by remember { mutableStateOf<String?>(null) }
     // What the accounts own and what is installed make one library.
@@ -288,6 +290,7 @@ fun Home(activity: MainActivity) {
     if (friends) FriendsSheet { friends = false }
     if (connection) ConnectionSheet { connection = false }
     if (steamSwitcher) SteamAccountsSheet(activity) { steamSwitcher = false }
+    if (steamLibraries) SteamLibrariesSheet(activity) { steamLibraries = false }
     borrowed?.let { (g, about, go) -> OtherAccountSheet(activity, g, about.owner, { borrowed = null }, go) }
     waiting?.let { g -> val s = asks(g)!!; SignInSheet(activity, s, { waiting = null }) { waiting = null; signer.launch(Dispatchers.IO) { Shelf.signedIn(s) }; signed(g, s) } }
     if (searching && page == RETRO) TextSheet("Search", retros, { searching = false }) { retros = it; searching = false }

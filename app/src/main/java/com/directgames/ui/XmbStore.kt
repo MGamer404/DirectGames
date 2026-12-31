@@ -144,6 +144,7 @@ private fun StoreAccount(store: StoreId, onClose: () -> Unit, onSignedOut: () ->
         if (store == StoreId.STEAM || store == StoreId.GOG) Line("Friends") { friends = true }
         if (store == StoreId.STEAM) Line("Connection") { connection = true }
         if (store == StoreId.STEAM) Line("Change account") { onClose(); steamSwitcher = true }
+        if (store == StoreId.STEAM) Line("Library folders") { onClose(); steamLibraries = true }
         Line("Refresh") { onClose(); scope.launch(Dispatchers.IO) { Shelf.refresh(store) } }
         Line("Sign out", warn = true) { onClose(); onSignedOut(); scope.launch(Dispatchers.IO) { Shelf.signOut(store) } }
     }

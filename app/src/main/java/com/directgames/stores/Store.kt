@@ -64,7 +64,7 @@ data class Part(val id: String, val name: String, val bytes: Long, val on: Boole
 /** What the extras [ids] have in common, so that it is there and loaded only once: bytes on disk and over the net. */
 class Shared(val ids: Set<String>, val bytes: Long, val download: Long)
 /** What an installation would be: bytes on disk and over the net, without the extras. */
-class Offer(val version: String, val bytes: Long, val download: Long, val languages: List<Part>, val extras: List<Part>, private val shared: List<Shared> = emptyList()) {
+class Offer(val version: String, val bytes: Long, val download: Long, val languages: List<Part>, val extras: List<Part>, private val shared: List<Shared> = emptyList(), /** The name Steam gives the game's folder. */ val dir: String = "") {
     /** With the [chosen] extras. */
     fun disk(chosen: Collection<String> = usual()) = bytes + extras.filter { it.id in chosen }.sumOf { it.bytes } - twice(chosen) { it.bytes }
     /** The same over the net; null where a store tells no more than what is on the disk. */
@@ -106,7 +106,7 @@ class Store(val id: StoreId) {
         val o = ask("offer", JSONObject().put("game", game.json).put("language", language)) as JSONObject
         fun parts(k: String) = o.optJSONArray(k).objects().map { Part(it.getString("id"), it.getString("name"), it.optLong("bytes"), it.optBoolean("on"), it.optLong("download")) }
         return Offer(o.optString("version"), o.optLong("bytes"), o.optLong("download"), parts("languages"), parts("extras"),
-            o.optJSONArray("shared").objects().map { s -> Shared(s.getJSONArray("ids").let { a -> (0 until a.length()).map(a::getString).toSet() }, s.optLong("bytes"), s.optLong("download")) })
+            o.optJSONArray("shared").objects().map { s -> Shared(s.getJSONArray("ids").let { a -> (0 until a.length()).map(a::getString).toSet() }, s.optLong("bytes"), s.optLong("download")) }, o.optString("dir"))
     }
 
     /** Brings the folder to the newest version, whatever is there now. Answers version, exe, arguments, options. */

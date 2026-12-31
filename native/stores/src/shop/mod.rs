@@ -82,7 +82,7 @@ pub struct Shared { pub ids: Vec<String>, pub bytes: u64, pub download: u64 }
 
 /// What an installation would be: bytes on disk and over the net, without the extras.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Offer { pub version: String, pub bytes: u64, pub download: u64, pub languages: Vec<Part>, pub extras: Vec<Part>, pub shared: Vec<Shared> }
+pub struct Offer { pub version: String, pub bytes: u64, pub download: u64, pub languages: Vec<Part>, pub extras: Vec<Part>, pub shared: Vec<Shared>, /** The name Steam gives the game's folder. */ pub dir: String }
 
 /// For which of a Mac's processors a program is, told by its first bytes: "arm" where it has a part for the newer ones,
 /// else "intel" (64 bit), else "" (32 bit or older: nothing here runs it); None = it is no such program.
@@ -255,7 +255,7 @@ pub fn call(shop: &dyn Shop, what: &str, args: &Value, task: &dyn Task) -> Res<V
         "signed" => json!(shop.signed(&text(args, "url"), args["page"].as_str())?),
         "sign_out" => { shop.sign_out(); Value::Null }
         "owned" => shop.owned()?.iter().map(Owned::write).collect(),
-        "offer" => { let o = shop.offer(&game(), args["language"].as_str())?; json!({ "version": o.version, "bytes": o.bytes, "download": o.download, "languages": parts(&o.languages), "extras": parts(&o.extras), "shared": o.shared.iter().map(|s| json!({ "ids": s.ids, "bytes": s.bytes, "download": s.download })).collect::<Vec<_>>() }) }
+        "offer" => { let o = shop.offer(&game(), args["language"].as_str())?; json!({ "dir": o.dir, "version": o.version, "bytes": o.bytes, "download": o.download, "languages": parts(&o.languages), "extras": parts(&o.extras), "shared": o.shared.iter().map(|s| json!({ "ids": s.ids, "bytes": s.bytes, "download": s.download })).collect::<Vec<_>>() }) }
         "install" => {
             let wish = Wish { folder: text(args, "folder").into(), language: some(args, "language"), extras: strings(&args["extras"]) };
             let i = shop.install(&game(), &wish, task)?;

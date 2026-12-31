@@ -135,6 +135,7 @@ fun StoresPage(activity: MainActivity, onGames: (StoreId) -> Unit) {
             if (s == StoreId.STEAM || s == StoreId.GOG) Line("Friends") { open = null; friends = s }
             if (s.sells) Line("Refresh") { open = null; scope.launch(Dispatchers.IO) { Shelf.refresh(s) } }
             if (s == StoreId.STEAM) Line("Change account") { open = null; steamSwitcher = true }
+            if (s == StoreId.STEAM) Line("Library folders") { open = null; steamLibraries = true }
             Line("Sign out", warn = true) { open = null; scope.launch(Dispatchers.IO) { Shelf.signOut(s) } }
         }
     }
@@ -363,8 +364,10 @@ fun InstallSheet(wanted: Owned, onClose: () -> Unit) {
     // Only offered when that version is known to run here.
     val both by produceState<String?>(null) { value = withContext(Dispatchers.IO) { runCatching { com.directgames.core.Details.mac(wanted) }.onFailure { android.util.Log.w("DirectGames", "mac version", it) }.getOrNull() } }
     val context = LocalContext.current
-    val places = remember { storages(context) }
-    var place by remember { mutableStateOf(places.maxByOrNull { Downloads.free(it.dir) } ?: places.first()) }
+    // Steam's games for Windows can also go into a library folder of the user's.
+    val libraries = remember(mac) { if (wanted.store == StoreId.STEAM && !mac) com.directgames.stores.SteamLibraries.folders().filter { it.isDirectory } else emptyList() }
+    val places = remember(libraries) { storages(context) + libraries.map { Storage(Words.of("Library {}", it.name), R.drawable.folder, "", it) } }
+    var place by remember(places) { mutableStateOf(places.firstOrNull { it.dir == com.directgames.stores.SteamLibraries.usual } ?: places.maxByOrNull { Downloads.free(it.dir) } ?: places.first()) }
     var language by remember { mutableStateOf<String?>(null) }
     var extras by remember { mutableStateOf<Set<String>?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -386,7 +389,7 @@ fun InstallSheet(wanted: Owned, onClose: () -> Unit) {
         if (problem != null) PillButton("Again", main = true) { again++ }
         else if (o != null) {
             Text(if (!now) "" else Words.of(size(bytes)) + if (fits) "" else Words.of(", not enough space"), Modifier.weight(1f).padding(start = 8.dp).align(Alignment.CenterVertically), color = if (fits) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
-            PillButton("Install", main = true, enabled = fits && now) { Downloads.add(Downloads.Item(game, Downloads.folder(place.dir, game.title), language ?: o.languages.firstOrNull { it.on }?.id, chosen.toList(), update = false)); onClose() }
+            PillButton("Install", main = true, enabled = fits && now) { Downloads.add(Downloads.Item(game, if (place.dir in libraries) Downloads.inLibrary(place.dir, o.dir, game.title) else Downloads.folder(place.dir, game.title), language ?: o.languages.firstOrNull { it.on }?.id, chosen.toList(), update = false)); onClose() }
         }
     }) {
         when {

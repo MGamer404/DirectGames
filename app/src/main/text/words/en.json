@@ -1151,5 +1151,17 @@
 "Use {}": "",
 "Finish downloads and close games first": "",
 "This game belongs to {}, another of your Steam accounts.": "",
-"None of your saved Steam accounts owns this game.": ""
+"None of your saved Steam accounts owns this game.": "",
+"Steam library folders": "",
+"Library folders": "",
+"Remove a folder": "",
+"Add the folder that holds your Steam games, or an empty one.": "",
+"That folder does not exist": "",
+"This folder cannot be written": "",
+"This folder is there already": "",
+"Steam library folder": "",
+"Another app installed this game. Uninstalling deletes its files, so that app loses it too.": "",
+"Library {}": "",
+"Install here": "",
+"Not there now": ""
 }
