@@ -296,6 +296,16 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Artwork").assertExists()
             rule.onNodeWithText("Back").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Artwork").assertDoesNotExist()
+            // With a controller, A and B leave the chosen game the chosen one.
+            fun chosen() = rule.onNode(isFocused()).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first()
+            repeat(3) { press(android.view.KeyEvent.KEYCODE_DPAD_LEFT) }
+            press(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+            val picked = chosen()
+            press(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+            rule.onNodeWithText("Artwork").assertExists()
+            press(android.view.KeyEvent.KEYCODE_BACK)
+            rule.onNodeWithText("Artwork").assertDoesNotExist()
+            assertEquals(picked, chosen())
             rule.waitUntil(30_000) { rule.onAllNodesWithContentDescription("2 friends online", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText("STORES").performClick(); rule.waitForIdle(); shot("xmb-stores")
             rule.onNodeWithText("Rockstar Games", substring = true).assertExists()
