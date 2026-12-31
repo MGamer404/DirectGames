@@ -101,11 +101,12 @@ private val LocalXmbKeyboard = staticCompositionLocalOf<Keyboard?> { null }
 @Composable
 internal fun XmbKeyboardWindow(content: @Composable () -> Unit) {
     val keyboard = LocalXmbKeyboard.current
-    if (keyboard == null) { content(); return }
-    CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard.controller) {
+    // Laid out alike in both looks: another shape around [content] would throw away all it remembers.
+    val controller = keyboard?.controller ?: LocalSoftwareKeyboardController.current
+    CompositionLocalProvider(LocalSoftwareKeyboardController provides controller) {
         Box(Modifier.onPreviewKeyEvent { e ->
             val press = e.key == Key.ButtonA || e.key == Key.DirectionCenter
-            if (press && e.type == KeyEventType.KeyDown && keyboard.closed()) { keyboard.controller.show(); true } else false
+            if (press && e.type == KeyEventType.KeyDown && keyboard?.closed() == true) { keyboard.controller.show(); true } else false
         }, propagateMinConstraints = true) { content() }
     }
 }
@@ -113,10 +114,12 @@ internal fun XmbKeyboardWindow(content: @Composable () -> Unit) {
 /**
  * While [enabled], every text box below types through the XMB keyboard instead of Android's. Closed, it comes back when
  * the box is tapped again. Its Android key hands the box to Android's keyboard until the box is left.
+ *
+ * [enabled] goes off and on again every time the app is left and come back to (MainActivity.onStop). [content] must stay
+ * in the same place through that, or open panels and all else it remembers are gone.
  */
 @Composable
 internal fun XmbKeyboardHost(enabled: Boolean, content: @Composable () -> Unit) {
-    if (!enabled) { content(); return }
     // The box being typed into, and whether the keyboard is up for it.
     var box by remember { mutableStateOf<TextBox?>(null) }
     var up by remember { mutableStateOf(false) }
@@ -133,7 +136,7 @@ internal fun XmbKeyboardHost(enabled: Boolean, content: @Composable () -> Unit) 
     val hooked = remember(keyboard) { Keyboard(keyboard) { box != null && !up } }
 
     InterceptPlatformTextInput({ request, next ->
-        if (hasKeyboard()) next.startInputMethod(request)
+        if (!enabled || hasKeyboard()) next.startInputMethod(request)
         val info = EditorInfo()
         val mine = TextBox(request.createInputConnection(info), info)
         box = mine
@@ -148,9 +151,9 @@ internal fun XmbKeyboardHost(enabled: Boolean, content: @Composable () -> Unit) 
             androids = null
             if (box === mine) box = null
         }
-    }) { CompositionLocalProvider(LocalXmbKeyboard provides hooked) { XmbKeyboardWindow(content) } }
+    }) { CompositionLocalProvider(LocalXmbKeyboard provides hooked.takeIf { enabled }) { XmbKeyboardWindow(content) } }
 
-    val typing = box?.takeIf { up } ?: return
+    val typing = box?.takeIf { enabled && up } ?: return
     // What the box holds is read again and again: it tells nobody of its changes.
     LaunchedEffect(typing) { while (true) { typing.read(); delay(40) } }
     key(typing) { XmbKeyboardPanel(typing, onClose = { up = false }, onSystemKeyboard = { androids?.invoke() }) }
