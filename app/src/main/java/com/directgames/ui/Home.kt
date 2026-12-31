@@ -195,12 +195,16 @@ fun Home(activity: MainActivity) {
             val plays = !adding && options == null && details == null && installing == null && !loading && starting == null && guarded == null && !layouts
             if (page == 0) Scene(front, wide, plays, layout) else if (page == RETRO) RetroScene(retro, retros, wide) else Backdrop(null)
             // Sideways there is room for the tabs and the stores in one line.
-            val beside = wide && maxWidth >= 880.dp
+            val beside = !Xmb.on && wide && maxWidth >= 880.dp
             val chips = @Composable { modifier: Modifier ->
                 if (page == 0) Filters(filters, filter, search, if (search.isEmpty() && filter == INSTALLED) own else list.size, kind, kinds.mapValues { it.value.size }, modifier, { kind = it; Settings.xbox = it; shown = null }, { filter(it) }, { connection = true }, { layouts = true }, { if (search.isEmpty()) searching = true else search = "" })
             }
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().padding(start = if (wide) 16.dp else 20.dp, end = 16.dp, top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                if (Xmb.on) XmbTopBar(page, { page = it }) {
+                    UpdatePill(false, { updating = true }) { loading = true }
+                    DownloadPill { loading = true }
+                    Shelf.steam?.let { XmbOnline(it) { friends = true } }
+                } else Row(Modifier.fillMaxWidth().padding(start = if (wide) 16.dp else 20.dp, end = 16.dp, top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     if (wide) TabRow(pages, page, fill = false, keys = 1, side = if (beside) 9.dp else 16.dp) { page = it }
                     else Text("DirectGames", Modifier.padding(top = 4.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, color = Color.White)
                     if (beside) Box(Modifier.weight(1f).padding(start = 2.dp)) { chips(Modifier) }
@@ -225,7 +229,7 @@ fun Home(activity: MainActivity) {
                         5 -> SettingsPage(activity) { files(it) }
                     }
                 }
-                if (!wide) TabRow(pages, page, Modifier.padding(12.dp)) { page = it }
+                if (!wide && !Xmb.on) TabRow(pages, page, Modifier.padding(12.dp)) { page = it }
             }
         }
     }

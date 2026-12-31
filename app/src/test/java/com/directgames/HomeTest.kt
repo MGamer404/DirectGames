@@ -272,7 +272,7 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         try {
             scene.close(); scene = ActivityScenario.launch(MainActivity::class.java); rule.waitForIdle(); shot("xmb-games")
             assertEquals("en", com.directgames.core.Words.language)
-            rule.onAllNodesWithText("Settings").onFirst().performClick(); rule.waitForIdle(); shot("xmb-settings")
+            rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle(); shot("xmb-settings")
             rule.onNodeWithText("Theme").assertExists()
             rule.onNodeWithText("Orientation").assertDoesNotExist()
             scene.onActivity { assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, it.requestedOrientation) }
