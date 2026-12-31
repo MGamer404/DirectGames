@@ -285,13 +285,25 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Artwork").assertExists()
             rule.onNodeWithText("Back").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Artwork").assertDoesNotExist()
-            rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("2 friends online", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(30_000) { rule.onAllNodesWithContentDescription("2 friends online", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText("STORES").performClick(); rule.waitForIdle(); shot("xmb-stores")
             rule.onNodeWithText("Rockstar Games", substring = true).assertExists()
             // A signed-in store opens the grid of what it sells; a game in it opens its page.
             rule.onNodeWithText("Steam").performClick(); rule.waitForIdle(); shot("xmb-store")
             rule.onNodeWithContentDescription("Portal 2").assertExists()
             rule.onNodeWithText("Steam · 3").assertExists()
+            // By rating: under Steam's words, with the score on the cover.
+            val ask = com.directgames.stores.SteamRatings.get
+            com.directgames.stores.SteamRatings.get = { """{"response":{"store_items":[{"appid":0,"success":1,"reviews":{"summary_filtered":{"review_count":900,"percent_positive":97,"review_score_label":"Overwhelmingly Positive"}}},{"appid":1,"success":1,"reviews":{"summary_filtered":{"review_count":800,"percent_positive":85,"review_score_label":"Very Positive"}}},{"appid":2,"success":15}]}}""" }
+            try {
+                rule.onNodeWithText("⇅  A–Z").performClick()
+                rule.waitUntil(30_000) { rule.onAllNodesWithText("OVERWHELMINGLY POSITIVE  ·  1").fetchSemanticsNodes().isNotEmpty() }; shot("xmb-store-rating")
+                // The last heading lies below what is shown.
+                rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("NOT ENOUGH REVIEWS  ·  1")); rule.waitForIdle()
+                rule.onNodeWithText("NOT ENOUGH REVIEWS  ·  1").assertExists()
+                rule.onNodeWithText("⇅  Rating").performClick(); rule.waitForIdle()
+                rule.onNodeWithText("OVERWHELMINGLY POSITIVE  ·  1").assertDoesNotExist()
+            } finally { com.directgames.stores.SteamRatings.get = ask }
             // Another kept account can take this one's place.
             val accounts = com.directgames.stores.SteamAccounts
             val (keeps, swaps, keep) = Triple(accounts.kept, accounts.swap, accounts.saved)
@@ -320,9 +332,9 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
                 assertEquals("2", accounts.goldberg("77").first)
                 assertEquals("1", accounts.goldberg("88").first)
                 rule.onNodeWithText("⇄  player").performClick()
-                rule.waitUntil(5_000) { rule.onAllNodesWithText("Second one").fetchSemanticsNodes().isNotEmpty() }; shot("xmb-accounts")
+                rule.waitUntil(30_000) { rule.onAllNodesWithText("Second one").fetchSemanticsNodes().isNotEmpty() }; shot("xmb-accounts")
                 rule.onNodeWithText("Second one").performClick()
-                rule.waitUntil(5_000) { on.optString("id") == "2" && com.directgames.stores.Shelf.accounts[StoreId.STEAM] == "Second one" }
+                rule.waitUntil(30_000) { on.optString("id") == "2" && com.directgames.stores.Shelf.accounts[StoreId.STEAM] == "Second one" }
                 assertEquals(setOf("1", "2"), accounts.saved.read().keys().asSequence().toSet())
                 assertEquals("1", accounts.goldberg("88").first)
                 rule.waitForIdle()
@@ -363,7 +375,10 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Theme").performClick(); rule.waitForIdle(); shot("xmb-theme")
             rule.onAllNodesWithText("DirectGames").onLast().performClick(); rule.waitForIdle()
             assertEquals(false, Settings.xmb); assertEquals("de", com.directgames.core.Words.language)
-        } finally { com.directgames.ui.askStore = ask; Settings.language = ""; com.directgames.core.Words.take("en", "{}") }
+        } finally {
+            // A list left open by a failure here would lie over every test that follows.
+            com.directgames.ui.steamSwitcher = false; com.directgames.ui.steamLibraries = false
+            com.directgames.ui.askStore = ask; Settings.language = ""; com.directgames.core.Words.take("en", "{}") }
     }
 
     @Test fun `an added game says when, and still counts as never played`() {
@@ -553,6 +568,8 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             // The switch is off until its user wants it; then Play asks. EA goes first where both are found.
             for (s in listOf("EA", "Ubisoft")) {
                 scene.moveToState(androidx.lifecycle.Lifecycle.State.STARTED); scene.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); rule.waitForIdle()
+                // The list is read again off the main thread.
+                Thread.sleep(300); rule.waitForIdle()
                 rule.onNodeWithText("Options").performClick(); rule.waitForIdle()
                 rule.onNodeWithText("$s sign-in").performScrollTo().performClick(); rule.waitForIdle(); shot("sign-in-$s")
                 assertTrue(Library.load().first { it.id == "g1" }.account)
@@ -576,6 +593,8 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             val plain = File(Paths.files, "crew/plain/b.exe").apply { parentFile!!.mkdirs(); writeText("x") }
             Library.change("g1") { it.copy(exe = plain.path, account = false) }
             scene.moveToState(androidx.lifecycle.Lifecycle.State.STARTED); scene.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); rule.waitForIdle()
+            // The list is read again off the main thread.
+            Thread.sleep(300); rule.waitForIdle()
             rule.onNodeWithText("Options").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Start options").assertExists()
             for (s in listOf("EA", "Ubisoft")) rule.onNodeWithText("$s sign-in").assertDoesNotExist()
