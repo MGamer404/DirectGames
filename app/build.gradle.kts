@@ -15,7 +15,7 @@ android {
         // Android lets an app run programs from its own folder only up to this level.
         targetSdk = 28
         versionCode = 45
-        versionName = "0.8.5.5"
+        versionName = "0.8.5.6"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {
