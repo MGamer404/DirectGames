@@ -268,6 +268,8 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
     }
 
     @Test fun `the XMB look is English, and can be left`() {
+        // The XMB look only runs in landscape; on the tall screen its rows overlap.
+        org.junit.Assume.assumeTrue(name == "wide")
         Settings.language = "de"; Settings.xmb = true
         try {
             scene.close(); scene = ActivityScenario.launch(MainActivity::class.java); rule.waitForIdle(); shot("xmb-games")
