@@ -100,16 +100,18 @@ val GameEntry.onCard get() = exe.startsWith("/storage/") && !exe.startsWith("/st
 /** All stores with their accounts. */
 @Composable
 fun StoresPage(activity: MainActivity, onGames: (StoreId) -> Unit) {
+    // Under the XMB look the tiles; its Home holds no games one only owns, so there is no line to them yet.
     val scope = rememberCoroutineScope()
     var signing by remember { mutableStateOf<StoreId?>(null) }
     var open by remember { mutableStateOf<StoreId?>(null) }
     var friends by remember { mutableStateOf<StoreId?>(null) }
     var connection by remember { mutableStateOf(false) }
-    Page {
+    fun pick(s: StoreId) { if (Shelf.accounts[s] == null || Shelf.problems[s]?.startsWith("Sign in") == true) signing = s else open = s }
+    if (Xmb.on) XmbStoreTiles(::pick) else Page {
         for (s in StoreId.entries) {
             val account = Shelf.accounts[s]
             Row(
-                Modifier.fillMaxWidth().choice(RoundedCornerShape(16.dp), 1.015f) { if (account == null || Shelf.problems[s]?.startsWith("Sign in") == true) signing = s else open = s }
+                Modifier.fillMaxWidth().choice(RoundedCornerShape(16.dp), 1.015f) { pick(s) }
                     .background(Color.White.copy(alpha = 0.05f)).heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -129,7 +131,8 @@ fun StoresPage(activity: MainActivity, onGames: (StoreId) -> Unit) {
     signing?.let { s -> SignInSheet(activity, s, { signing = null }) { signing = null; scope.launch(Dispatchers.IO) { Shelf.signedIn(s) } } }
     open?.let { s ->
         Sheet(s.title, { open = null }) {
-            if (s.sells) Line("Games", "${Shelf.owned[s]?.size ?: 0}") { open = null; onGames(s) }
+            if (s.sells && !Xmb.on) Line("Games", "${Shelf.owned[s]?.size ?: 0}") { open = null; onGames(s) }
+            if (s == StoreId.STEAM && Xmb.on) Line("Connection") { open = null; connection = true }
             if (s == StoreId.STEAM || s == StoreId.GOG) Line("Friends") { open = null; friends = s }
             if (s.sells) Line("Refresh") { open = null; scope.launch(Dispatchers.IO) { Shelf.refresh(s) } }
             Line("Sign out", warn = true) { open = null; scope.launch(Dispatchers.IO) { Shelf.signOut(s) } }
@@ -425,7 +428,7 @@ fun DownloadPill(modifier: Modifier = Modifier, onOpen: () -> Unit) {
 
 /** The download list. */
 @Composable
-fun DownloadsSheet(onUpdate: () -> Unit, onClose: () -> Unit) {
+fun DownloadsSheet(onUpdate: () -> Unit, /** A page of its own instead of a sheet over one. */ page: Boolean = false, onClose: () -> Unit) {
     var task by remember { mutableStateOf<Ports.Job?>(null) }
     task?.let { j -> Sheet(j.title, { task = null }) { Line("Stop", warn = true) { Ports.stop(j); task = null } }; return }
     var image by remember { mutableStateOf<MacImage?>(null) }
@@ -442,7 +445,7 @@ fun DownloadsSheet(onUpdate: () -> Unit, onClose: () -> Unit) {
         }
         return
     }
-    Sheet("Downloads", onClose) {
+    val lines: @Composable ColumnScope.() -> Unit = {
         if (Downloads.items.isEmpty() && !Updates.shown && Ports.jobs.isEmpty() && MacImage.jobs.isEmpty()) Text("Nothing is loading", Modifier.padding(12.dp), color = Color.White)
         UpdateRow(onUpdate)
         for (j in Ports.jobs) PortRow(j) { task = j }
@@ -459,6 +462,7 @@ fun DownloadsSheet(onUpdate: () -> Unit, onClose: () -> Unit) {
                 line + if (i.total > 0 && i.says == null) " · " + Words.of("{} of {}", Words.of(size(i.done)), Words.of(size(i.total))) else "", i.state == Downloads.State.FAILED, percent = i.total > 0) { open = i }
         }
     }
+    if (page) Page(content = lines) else Sheet("Downloads", onClose, content = lines)
 }
 
 /** What can be done with a game that is being unpacked. */

@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -88,13 +90,18 @@ internal fun XmbHomeBackdrop(game: GameEntry?, open: Boolean) {
 /** A row of the games one has, the last played first as a wide card; on the chosen one, A brings its options below it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun XmbHome(games: List<GameEntry>, front: GameEntry?, search: String, open: Boolean, onOpen: (Boolean) -> Unit, does: HomeDoes) {
+internal fun XmbHome(games: List<GameEntry>, front: GameEntry?, search: String, open: Boolean, onOpen: (Boolean) -> Unit, /** The page below that was seen last. */ below: Int, onBelow: (Int) -> Unit, does: HomeDoes) {
     BackHandler(open) { onOpen(false) }
     BackHandler(!open && search.isNotEmpty()) { does.noSearch() }
+    var drag by remember { mutableFloatStateOf(0f) }
     BoxWithConstraints(
-        Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+        Modifier.fillMaxSize()
+            // A finger pushing up brings the pages below, as Down does.
+            .pointerInput(open, below) { detectVerticalDragGestures(onDragStart = { drag = 0f }, onDragEnd = { if (!open && drag < -60.dp.toPx()) onBelow(below) }) { _, d -> drag += d } }
+            .onPreviewKeyEvent { e ->
             val g = front
             when {
+                !open && e.key == Key.DirectionDown -> { if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) onBelow(below); true }
                 e.key == Key.ButtonStart -> { if (e.type == KeyEventType.KeyUp) does.add(); true }
                 e.key == Key.ButtonX && g != null && g.here -> { if (e.type == KeyEventType.KeyUp) does.options(g); true }
                 else -> false
@@ -175,6 +182,8 @@ internal fun XmbHome(games: List<GameEntry>, front: GameEntry?, search: String, 
                 Text(played(g), color = Color.White, style = MaterialTheme.typography.bodyLarge.copy(shadow = OVER_ART))
             }
         }
+
+        if (!open) XmbRail(null, below, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), onBelow)
 
         Row(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 10.dp), Arrangement.spacedBy(14.dp)) {
             if (open) Hint("B", "Back") { onOpen(false) }

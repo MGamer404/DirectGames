@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -157,6 +158,12 @@ fun Home(activity: MainActivity) {
     // The options under the chosen game on the XMB Home.
     var opened by remember { mutableStateOf(false) }
     LaunchedEffect(page) { if (page != 0) opened = false }
+    var below by rememberSaveable { mutableIntStateOf(XMB_PULL[0]) }
+    LaunchedEffect(page) { if (page in XMB_PULL) below = page }
+    // A page below Home rises into its place.
+    val rise = remember { androidx.compose.animation.core.Animatable(0f) }
+    val animate = moving()
+    LaunchedEffect(Xmb.on && page in XMB_PULL) { if (Xmb.on && page in XMB_PULL && animate) { rise.snapTo(1f); rise.animateTo(0f, androidx.compose.animation.core.tween(220)) } else rise.snapTo(0f) }
     // The game whose page is open.
     var details by remember { mutableStateOf<String?>(null) }
     // A game's page says whether there is a port of it, from what was read before: nobody loads lists he has never asked for.
@@ -222,9 +229,10 @@ fun Home(activity: MainActivity) {
                     }
                 }
                 if (!beside) chips(Modifier)
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (Xmb.on && page in XMB_PULL) XmbRail(page, below, Modifier.fillMaxWidth().padding(top = 6.dp)) { page = it }
+                Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer { translationY = rise.value * size.height * 0.35f; alpha = 1f - rise.value * 0.6f }) {
                     when (page) {
-                        0 -> if (Xmb.on) XmbHome(shelf, front, search, opened, { opened = it }, HomeDoes(
+                        0 -> if (Xmb.on) XmbHome(shelf, front, search, opened, { opened = it }, below, { page = it }, HomeDoes(
                             { shown = it.id }, { play(it) }, { details = it.id }, { optionsAt = ""; options = it },
                             { optionsAt = "art"; options = it }, { optionsAt = "remove"; options = it }, { files { adding = true } }, { searching = true }, { search = "" },
                         )) else key(filter, search, if (filter == StoreId.XBOX.name) kind else "", layout) {
@@ -233,6 +241,8 @@ fun Home(activity: MainActivity) {
                             GamesPage(g, layout, remember(looks) { Settings.letters(layout) }, activity.turn.intValue, back)
                         }
                         1 -> StoresPage(activity) { s -> page = 0; filter(s.name) }
+                        DOWNLOADS -> DownloadsSheet({ updating = true }, page = true) { page = 0 }
+                        FRIENDS -> XmbFriends(activity)
                         RECOMPS -> RecompsPage(portView, ports, { ports = "" }, { searching = true }) { port = it }
                         RETRO -> RetroPage(activity, retro, retros, { retros = "" }, { searching = true }) { files(it) }
                         4 -> SavesPage(activity, games.filter { it.app == null }, { files(it) }) { reload() }

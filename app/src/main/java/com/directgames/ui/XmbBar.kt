@@ -46,8 +46,10 @@ internal fun XmbTopBar(now: Int, onPick: (Int) -> Unit, status: @Composable RowS
     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showsKeys()) KeySign("L1")
-            MARKS.forEachIndexed { i, (name, picture) ->
-                val on = i == now
+            for (i in XMB_BAR) {
+                val (name, picture) = MARKS[i]
+                // The pages below Home are part of it.
+                val on = i == now || i == 0 && now in XMB_PULL
                 val ink = Color.White.copy(alpha = if (on) 1f else 0.55f)
                 Column(
                     Modifier.choice(RoundedCornerShape(12.dp), wait = true) { onPick(i) }.semantics { contentDescription = name }.heightIn(min = 44.dp).padding(horizontal = 10.dp).width(IntrinsicSize.Max),

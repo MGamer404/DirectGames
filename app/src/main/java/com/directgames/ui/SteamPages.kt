@@ -1,5 +1,8 @@
 package com.directgames.ui
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.focusGroup
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.KeyEvent
@@ -234,6 +237,23 @@ fun FriendsSheet(store: StoreId = StoreId.STEAM, onClose: () -> Unit) {
         onDispose { Shelf.few.asExecutor().execute { Galaxy.quiet() } }
     }
     Sheet(Words.of("{} friends", store.title), onClose) { SteamLines(null, place) }
+}
+
+/** The XMB's Friends page: Steam's, or the way to sign in. */
+@Composable
+internal fun XmbFriends(activity: com.directgames.MainActivity) {
+    val scope = rememberCoroutineScope()
+    var signing by remember { mutableStateOf(false) }
+    val place = remember { SteamPlace("friends") }
+    val first = remember { FocusRequester() }
+    FocusFirst(first, Unit)
+    Page {
+        if (Shelf.accounts[StoreId.STEAM] == null) {
+            Text("Sign in to Steam to see your friends", Modifier.padding(12.dp), color = Color.White)
+            PillButton("Sign in", main = true, focus = first) { signing = true }
+        } else Column(Modifier.focusRequester(first).focusGroup(), Arrangement.spacedBy(6.dp)) { SteamLines(null, place) }
+    }
+    if (signing) SignInSheet(activity, StoreId.STEAM, { signing = false }) { signing = false; scope.launch(Dispatchers.IO) { Shelf.signedIn(StoreId.STEAM) } }
 }
 
 /** GOG: somebody new by name, and who has asked. */
