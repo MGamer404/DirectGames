@@ -377,8 +377,8 @@ fun SettingsPage(activity: MainActivity, files: (() -> Unit) -> Unit) {
                         if (!Settings.xmb) Pick("Orientation", listOf(Option("Auto", "auto"), Option("Landscape", "landscape"), Option("Portrait", "portrait")), Settings.orientation) { Settings.orientation = it; activity.turn(); version++ }
                         Line("Layout", remember(version) { val (a, b) = Settings.gameLayout(true) to Settings.gameLayout(false); if (a == b) Words.of(a.title) else Words.of(a.title) + "  ·  " + Words.of(b.title) }) { open = "layout" }
                         Pick("Game art", arts, Settings.art) { Settings.art = it; version++ }
-                        Line("Previews", onOff(Settings.previews)) { Settings.previews = !Settings.previews; version++ }
-                        if (Settings.previews) {
+                        if (!Settings.xmb) Line("Previews", onOff(Settings.previews)) { Settings.previews = !Settings.previews; version++ }
+                        if (Settings.previews && !Settings.xmb) {
                             Line("Preview sound", onOff(Settings.previewSound)) { Settings.previewSound = !Settings.previewSound; version++ }
                             Line("Previews on Wi-Fi only", onOff(Settings.previewWifi)) { Settings.previewWifi = !Settings.previewWifi; version++ }
                         }
@@ -655,8 +655,9 @@ private fun MacOptions(activity: MainActivity, game: GameEntry, rates: List<Floa
 @Composable
 private fun ArtLines(game: GameEntry, open: (String) -> Unit) {
     Line("Game", game.title ?: "Not found") { open("match") }
-    for (s in Slot.entries) Line(s.title, if (s in game.ownArt) (if (Artwork.file(game, s).isFile) "Own" else "None") else if (Artwork.file(game, s).isFile) "Automatic" else "Not found") { open(s.name) }
-    Line("Preview", when (game.clip) { null -> "Automatic"; "" -> "None"; else -> "Own" }) { open("clip") }
+    // The XMB look knows three still pictures and no trailer; DirectGames' own has a logo instead of the wide cover.
+    for (s in Slot.entries - if (Xmb.on) Slot.LOGO else Slot.WIDE) Line(s.title, if (s in game.ownArt) (if (Artwork.file(game, s).isFile) "Own" else "None") else if (Artwork.file(game, s).isFile) "Automatic" else "Not found") { open(s.name) }
+    if (!Xmb.on) Line("Preview", when (game.clip) { null -> "Automatic"; "" -> "None"; else -> "Own" }) { open("clip") }
 }
 
 @Composable
