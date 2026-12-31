@@ -79,6 +79,8 @@ data class GameEntry(
     val deck: String? = null,
     /** Whether it uses the other screen (play/SecondScreen.kt); null = as in the app. */
     val second: String? = null,
+    /** When it was added to the library; 0: before this was noted. Not having been played is another thing. */
+    val added: Long = 0,
 ) {
     val folder get() = File(Paths.games, id)
     val cover get() = File(Paths.covers, "$id.jpg")
@@ -182,6 +184,7 @@ object Library {
             account = o.optBoolean("account"),
             mali = o.optJSONObject("mali")?.let { p -> Mali.entries.filter { p.has(it.name) }.associateWith { p.optString(it.name) } } ?: emptyMap(),
             mac = o.optBoolean("mac"),
+            added = o.optLong("added"),
             card = listOfNotNull(o.takeIf { it.has("card") }?.optString("card"), o.optJSONObject("mali")?.takeIf { it.has("CARD") }?.optString("CARD")).firstOrNull(),
         )
     }
@@ -214,6 +217,7 @@ object Library {
                 .apply { if (g.look != Look()) put("look", g.look.toJson()); g.lookDriver?.let { put("lookDriver", it) }; if (g.hz != 0) put("hz", g.hz); g.plainLimit?.let { put("plainLimit", it) }; g.app?.let { put("app", it) }; g.origin?.let { put("origin", it.toJson()) } }
                 .apply { if (g.presets.isNotEmpty()) put("presets", JSONObject().apply { g.presets.forEach { (e, id) -> put(e.name, id) } }); g.boxed?.let { put("boxed", it) }; if (g.controls.isNotEmpty()) put("controls", JSONObject(g.controls)); if (g.directX.isNotEmpty()) put("directX", JSONObject().apply { g.directX.forEach { (d, v) -> put(d.name, v) } }); if (g.mali.isNotEmpty()) put("mali", JSONObject().apply { g.mali.forEach { (m, v) -> put(m.name, v) } }) }
                 .apply { g.cores?.let { put("cores", it) }; g.coresSeen?.let { put("coresSeen", it) }; g.card?.let { put("card", it) }; g.battleye?.let { put("battleye", it) }; if (g.mac) put("mac", true); if (g.account) put("account", true) }
+                .apply { if (g.added > 0) put("added", g.added) }
                 .put("artDate", g.artDate).put("ownArt", g.ownArt.joinToString(" ") { it.name })
                 .put("parts", JSONObject().apply { g.parts.forEach { (t, n) -> put(t.name, n) } })
 
@@ -224,14 +228,14 @@ object Library {
 
     fun add(exe: File, name: String, mac: Boolean = false): GameEntry = alone {
         load().firstOrNull { it.exe == exe.path }?.let { return it }
-        val g = GameEntry("g" + System.currentTimeMillis().toString(36) + (exe.path.hashCode() and 0xffff).toString(36), name, exe.path, mac = mac)
+        val g = GameEntry("g" + System.currentTimeMillis().toString(36) + (exe.path.hashCode() and 0xffff).toString(36), name, exe.path, mac = mac, added = System.currentTimeMillis())
         put(g)
         g
     }
 
     fun add(app: AndroidGames.App): GameEntry = alone {
         load().firstOrNull { it.app == app.id }?.let { return it }
-        val g = GameEntry("a" + System.currentTimeMillis().toString(36) + (app.id.hashCode() and 0xffff).toString(36), app.name, "", app = app.id)
+        val g = GameEntry("a" + System.currentTimeMillis().toString(36) + (app.id.hashCode() and 0xffff).toString(36), app.name, "", app = app.id, added = System.currentTimeMillis())
         put(g)
         g
     }
