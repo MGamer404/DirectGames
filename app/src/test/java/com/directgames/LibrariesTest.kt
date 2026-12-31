@@ -59,6 +59,25 @@ class LibrariesTest {
         } finally { com.directgames.stores.SteamRatings.get = get }
     }
 
+    @Test fun `a shortcut opens only its own app, and stands beside it`() {
+        val safe = { uri: String -> com.directgames.core.AndroidShortcuts.safe(uri, "a.b", "com.directgames.xmb") }
+        assertEquals("a.b", safe("intent:#Intent;action=x.y;end")!!.`package`)
+        assertNotNull(safe("intent:#Intent;component=a.b/.Game;S.rom=%2Fsdcard%2Fz.iso;end"))
+        // Another app, another app behind a selector, and this app's own files.
+        assertNull(safe("intent:#Intent;component=c.d/.Game;end"))
+        assertNull(safe("intent:#Intent;action=x.y;SEL;component=c.d/.Game;end"))
+        assertNull(safe("content://com.directgames.xmb.files/x#Intent;end"))
+        // No right to any file is lent with it.
+        assertEquals(0, safe("intent:#Intent;action=x.y;launchFlags=0x3;end")!!.flags and 3)
+
+        val app = Library.add(com.directgames.core.AndroidGames.App("a.b", "Emulator", true))
+        val one = Library.shortcut("a.b", "Zelda", "intent:#Intent;S.rom=zelda;end")
+        assertEquals(one.id, Library.shortcut("a.b", "Zelda", "intent:#Intent;S.rom=zelda;end").id)
+        assertNotEquals(app.id, one.id)
+        assertEquals(app.id, Library.add(com.directgames.core.AndroidGames.App("a.b", "Emulator", true)).id)
+        assertEquals("intent:#Intent;S.rom=zelda;end", Library.load().first { it.id == one.id }.shortcut)
+    }
+
     @Test fun `a folder inside a library means the library`() {
         val root = temp.newFolder("lib")
         File(root, "steamapps/common").mkdirs()

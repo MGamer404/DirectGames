@@ -38,11 +38,14 @@ object AndroidGames {
 
     /** Opens it. False: it is no longer there. */
     fun open(context: Context, game: GameEntry): Boolean {
-        val intent = context.packageManager.getLaunchIntentForPackage(game.app ?: return false) ?: return false
+        val pkg = game.app ?: return false
+        val intent = if (game.shortcut != null) AndroidShortcuts.safe(game.shortcut, pkg, context.packageName) ?: return false
+            else context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
         return try {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             Library.change(game.id) { it.copy(lastPlayed = System.currentTimeMillis()) }
             true
         } catch (e: ActivityNotFoundException) { false }
+        catch (e: SecurityException) { false }
     }
 }

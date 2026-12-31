@@ -1,5 +1,11 @@
 package com.directgames.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.widget.Toast
+import android.content.Intent
+import android.app.Activity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -62,7 +68,13 @@ fun AddGame(onClose: () -> Unit, onAdded: () -> Unit) {
                 add(listOf(GameFinder.Found(name ?: exe.nameWithoutExtension, exe)))
             }
         }
-        mode == 3 -> AndroidPicker({ mode = 0 }) { list ->
+        mode == 3 -> AndroidPicker({ mode = 0 }, { pick ->
+            busy = true
+            scope.launch {
+                withContext(Dispatchers.IO) { AndroidShortcuts.add(context, pick) }
+                onAdded(); onClose()
+            }
+        }) { list ->
             busy = true
             scope.launch {
                 withContext(Dispatchers.IO) { for (a in list) AndroidGames.add(context, a) }
@@ -130,25 +142,60 @@ private fun ImageSheet(image: MacImage, onBack: () -> Unit, onClose: () -> Unit)
 
 /** The apps on this phone: what calls itself a game first, everything else in the second tab. */
 @Composable
-private fun AndroidPicker(onClose: () -> Unit, onAdd: (List<AndroidGames.App>) -> Unit) {
+private fun AndroidPicker(onClose: () -> Unit, onShortcut: (AndroidShortcuts.Pick) -> Unit, onAdd: (List<AndroidGames.App>) -> Unit) {
     val context = LocalContext.current
     var tab by remember { mutableIntStateOf(0) }
     var chosen by remember { mutableStateOf(setOf<AndroidGames.App>()) }
     val apps by produceState<List<AndroidGames.App>?>(null) {
         value = withContext(Dispatchers.IO) {
-            val have = Library.load().mapNotNull { it.app }.toSet()
+            val have = Library.load().filter { it.shortcut == null }.mapNotNull { it.app }.toSet()
             AndroidGames.all(context).filter { it.id !in have }
         }
     }
-    Sheet("Android game", onClose, scroll = false, tabs = listOf("Games", "All apps"), tab = tab, onTab = { tab = it }, bottom = {
-        if (chosen.isNotEmpty()) PillButton("Add ${chosen.size}", main = true) { onAdd(chosen.toList()) }
+    Sheet("Android game", onClose, scroll = false, tabs = listOf("Games", "All apps", "Shortcuts"), tab = tab, onTab = { tab = it }, bottom = {
+        if (chosen.isNotEmpty() && tab != 2) PillButton("Add ${chosen.size}", main = true) { onAdd(chosen.toList()) }
     }) {
         val list = apps?.filter { tab == 1 || it.game }
-        when {
+        if (tab == 2) Shortcuts(onShortcut) else when {
             list == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
             list.isEmpty() -> Text(if (tab == 0) "No games found" else "No apps found", Modifier.padding(12.dp), color = androidx.compose.ui.graphics.Color.White)
             else -> SheetList {
                 items(list, key = { it.id }) { a -> Line(a.name, chosen = a in chosen, icon = { AppIcon(a.id) }) { chosen = if (a in chosen) chosen - a else chosen + a } }
+            }
+        }
+    }
+}
+
+/** The games that offer shortcuts, then the chosen one's: a press adds it. */
+@Composable
+private fun Shortcuts(onPick: (AndroidShortcuts.Pick) -> Unit) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf<String?>(null) }
+    val apps by produceState<List<AndroidShortcuts.App>?>(null) { value = withContext(Dispatchers.IO) { runCatching { AndroidShortcuts.apps(context) }.getOrDefault(emptyList()) } }
+    val have = remember { Library.load().mapNotNull { g -> g.shortcut?.let { g.app + " " + it } }.toSet() }
+    // The app whose own screen is open to make one.
+    var asked by rememberSaveable { mutableStateOf("") }
+    val answer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val made = r.data?.takeIf { r.resultCode == Activity.RESULT_OK }?.let { AndroidShortcuts.made(context, asked, it) }
+        if (made != null) onPick(made) else if (r.resultCode == Activity.RESULT_OK) Toast.makeText(context, Words.of("That shortcut cannot be used"), Toast.LENGTH_LONG).show()
+    }
+    val all = apps
+    val app = all?.firstOrNull { it.pkg == open }
+    when {
+        all == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
+        all.isEmpty() -> Text("No games with shortcuts", Modifier.padding(12.dp), color = androidx.compose.ui.graphics.Color.White)
+        app == null -> SheetList { items(all, key = { it.pkg }) { a -> Line(a.name, "${a.shortcuts.size + a.creators.size}", icon = { AppIcon(a.pkg) }) { open = a.pkg } } }
+        else -> SheetList {
+            item { Line("‹  " + app.name, icon = { AppIcon(app.pkg) }) { open = null } }
+            items(app.shortcuts, key = { it.uri }) { s ->
+                val there = app.pkg + " " + s.uri in have
+                Line(s.name, if (there) "Added" else null) { if (!there) onPick(s) }
+            }
+            items(app.creators, key = { it.screen.flattenToString() }) { c ->
+                Line(Words.of("Make: {}", c.name.ifEmpty { app.name })) {
+                    asked = app.pkg
+                    runCatching { answer.launch(Intent(Intent.ACTION_CREATE_SHORTCUT).setComponent(c.screen)) }.onFailure { Toast.makeText(context, Words.of("That did not work"), Toast.LENGTH_LONG).show() }
+                }
             }
         }
     }

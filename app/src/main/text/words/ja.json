@@ -1175,5 +1175,9 @@
 "Mostly Negative": "Mostly Negative",
 "Negative": "Negative",
 "Very Negative": "Very Negative",
-"Overwhelmingly Negative": "Overwhelmingly Negative"
+"Overwhelmingly Negative": "Overwhelmingly Negative",
+"Shortcuts": "Shortcuts",
+"That shortcut cannot be used": "That shortcut cannot be used",
+"No games with shortcuts": "No games with shortcuts",
+"Make: {}": "Make: {}"
 }
