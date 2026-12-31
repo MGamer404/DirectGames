@@ -66,7 +66,7 @@ object Move {
     @Synchronized fun start(context: Context, game: GameEntry, volume: File): String? {
         if (current != null) return "Another game is being moved"
         val from = Downloads.ours(game) ?: return "That did not work"
-        val to = File(volume, "DirectGames/Games/" + from.name)
+        val to = File(volume, com.directgames.stores.Downloads.GAMES + "/" + from.name)
         if (from == to) return "That did not work"
         if (plays(game)) return "Close the game first"
         if (Downloads.items.any { it.folder == from && it.state in setOf(Downloads.State.LOADING, Downloads.State.WAITING) }) return "The game is being loaded"

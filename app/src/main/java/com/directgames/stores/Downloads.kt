@@ -109,12 +109,15 @@ object Downloads {
     /** Whether [i]'s folder holds nothing but an unfinished download. */
     fun part(i: Item) = !i.update && ours(i.folder) && i.folder.isDirectory && Library.load().none { it.id == i.id || within(it, i.folder) } && items.none { it !== i && it.folder == i.folder }
     private fun within(g: GameEntry, dir: File) = g.exe.startsWith(dir.path + "/")
-    private fun ours(dir: File) = dir.parentFile?.path?.endsWith("/DirectGames/Games") == true && dir.name.isNotEmpty() && dir.name != ".."
+    /** Where installed games go, on every storage. Not upstream's folder, so that neither app removes the other's games. */
+    internal const val GAMES = "DirectGames XMB/Games"
+
+    private fun ours(dir: File) = dir.parentFile?.path?.endsWith("/$GAMES") == true && dir.name.isNotEmpty() && dir.name != ".."
     /** Whether it is one of the folders this list makes. */
     internal fun made(dir: File) = ours(dir)
     fun first(i: Item) { val at = items.indexOf(i); if (at > 0) { items.removeAt(at); items.add(0, i); save() } }
 
-    fun folder(volume: File, title: String) = File(volume, "DirectGames/Games/" + title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "").replace(Regex("\\s+"), " ").trim(' ', '.').ifEmpty { "Game" })
+    fun folder(volume: File, title: String) = File(volume, "$GAMES/" + title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "").replace(Regex("\\s+"), " ").trim(' ', '.').ifEmpty { "Game" })
 
     /** The folder of an installed game that this list has made, and nothing else. */
     fun ours(game: GameEntry): File? = (game.origin?.options?.get("place")?.let { File(it) } ?: if (game.mac) com.directgames.core.Mac.bundle(File(game.exe))?.parentFile else null)?.takeIf { d -> ours(d) && d.isDirectory && Library.load().none { it.id != game.id && within(it, d) } }

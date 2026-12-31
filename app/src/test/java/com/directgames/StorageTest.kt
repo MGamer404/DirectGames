@@ -110,10 +110,10 @@ class StorageTest {
     }
 
     private fun trip(name: String = "Game: a story"): Trip {
-        val from = File(temp.newFolder(), "DirectGames/Games/$name")
+        val from = File(temp.newFolder(), "DirectGames XMB/Games/$name")
         put(from, "bin/Game.exe", "MZ" + "x".repeat(300_000)); put(from, ".directgames.json", "{}"); put(from, "data/pack.bin", "p".repeat(3_000_000)); put(from, "data/empty", ""); File(from, "saves/none").mkdirs()
         File(from, "data/pack.bin").setLastModified(1_600_000_000_000)
-        return Trip(from, File(File(temp.newFolder(), "DirectGames/Games").apply { mkdirs() }, name))
+        return Trip(from, File(File(temp.newFolder(), "DirectGames XMB/Games").apply { mkdirs() }, name))
     }
 
     @Test fun `a game goes to another storage with all its files`() {
@@ -187,7 +187,7 @@ class StorageTest {
     }
 
     @Test fun `the library names the new place everywhere`() {
-        val from = File("/storage/emulated/0/DirectGames/Games/DOOM"); val to = File("/storage/AAAA-BBBB/DirectGames/Games/DOOM")
+        val from = File("/storage/emulated/0/DirectGames XMB/Games/DOOM"); val to = File("/storage/AAAA-BBBB/DirectGames XMB/Games/DOOM")
         val g = GameEntry("g", "DOOM", "$from/bin/doom.exe", """-mod "Z:\storage\emulated\0\DirectGames\Games\DOOM\mods" -x $from Eternal/a""", saveFolder = "$from/base/savegame", variables = "A=$from\nB=$from/x\nC=${from}2", clip = "https://x.y/z",
             origin = com.directgames.stores.Origin(com.directgames.stores.StoreId.STEAM, "1", options = mapOf("place" to from.path, "start" to "lite")))
         val m = Move.moved(g, from, to)
