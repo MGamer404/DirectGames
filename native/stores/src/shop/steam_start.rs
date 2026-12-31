@@ -366,7 +366,13 @@ fn patch(start: &Start, me: Option<&Account>, game: &Game, kind: &str, from: &Pa
         p.put(&s.join("steam_appid.txt"), app.as_bytes())?;
         p.put(&dir.join("steam_appid.txt"), app.as_bytes())?;
         // The real account's number, so that saves named after it are found again.
-        let user = me.map(|m| format!("account_name={}\naccount_steamid={}\n", plain(&m.name), m.id)).unwrap_or_default();
+        // The app may have settled whose this game is, so that another sign-in does not move its saves; no number: Goldberg's own.
+        let named = |name: &str, id: &str| format!("account_name={}\naccount_steamid={id}\n", plain(name));
+        let user = match start.options.get("as_id").and_then(Value::as_str) {
+            Some("") => String::new(),
+            Some(id) if id.bytes().all(|b| b.is_ascii_digit()) => named(start.options.get("as_name").and_then(Value::as_str).unwrap_or_default(), id),
+            _ => me.map(|m| named(&m.name, &m.id.to_string())).unwrap_or_default(),
+        };
         p.put(&s.join("configs.user.ini"), format!("[user::general]\n{user}language={}\n", if game.language.is_empty() { "english" } else { &game.language }).as_bytes())?;
         // Extras that were not bought stay locked.
         p.put(&s.join("configs.app.ini"), format!("[app::dlcs]\nunlock_all=0\n{}", game.dlc.iter().map(|(n, t)| format!("{n}={}\n", quoted(t))).collect::<String>()).as_bytes())?;

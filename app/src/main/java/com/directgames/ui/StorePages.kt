@@ -134,6 +134,7 @@ fun StoresPage(activity: MainActivity, onGames: (StoreId) -> Unit) {
             if (s.sells && !Xmb.on) Line("Games", "${Shelf.owned[s]?.size ?: 0}") { open = null; onGames(s) }
             if (s == StoreId.STEAM || s == StoreId.GOG) Line("Friends") { open = null; friends = s }
             if (s.sells) Line("Refresh") { open = null; scope.launch(Dispatchers.IO) { Shelf.refresh(s) } }
+            if (s == StoreId.STEAM) Line("Change account") { open = null; steamSwitcher = true }
             Line("Sign out", warn = true) { open = null; scope.launch(Dispatchers.IO) { Shelf.signOut(s) } }
         }
     }
@@ -321,6 +322,7 @@ private fun SteamSignIn(onClose: () -> Unit, onDone: () -> Unit) {
             value, change, Modifier.fillMaxWidth().padding(horizontal = 6.dp), label = { Text(label) }, singleLine = true, visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = if (secret) KeyboardType.Password else KeyboardType.Ascii, imeAction = if (last) ImeAction.Done else ImeAction.Next), keyboardActions = KeyboardActions(onDone = { done() }),
         )
+        KeptSteamAccounts(onDone)
         if (tab == 0) {
             val rows by produceState<String?>(null, picture) { value = picture?.let { withContext(Dispatchers.IO) { Engine.code(it) } } }
             Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) { rows?.let { Code(it) } ?: CircularProgressIndicator(Modifier.padding(70.dp)) }

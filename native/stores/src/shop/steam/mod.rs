@@ -90,6 +90,12 @@ impl Shop for Steam {
             "achievements" => stats::achievements(s, app(args)?, &text(args, "language")),
             "unlock" => stats::unlock(s, app(args)?, &stats::ids(args), &args["stats"]),
             "schema" => stats::schema(s, app(args)?),
+            "switch" => {
+                if s.is_aside() { return Err(says("Close the game first")); }
+                let old = s.swap(args["to"].clone());
+                self.social.forget();
+                Ok(old)
+            }
             "friends" => self.social.friends(s, &self.lib),
             "chat" => self.social.chat(s, social::friend(&args["id"])?),
             "say" => self.social.say(s, social::friend(&args["id"])?, &text(args, "text")),

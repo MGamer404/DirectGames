@@ -75,9 +75,22 @@ object Shelf {
         }
     }
 
-    fun signedIn(id: StoreId) { store(id).account?.let { accounts[id] = it }; refresh(id) }
+    fun signedIn(id: StoreId) { store(id).account?.let { accounts[id] = it }; if (id == StoreId.STEAM) SteamAccounts.remember(); refresh(id) }
+
+    /** Another account is in use, or none: its name and list take the place of the last one's. */
+    internal var name: (StoreId) -> String? = { store(it).account }
+
+    fun switched(id: StoreId) {
+        problems.remove(id)
+        val who = name(id)
+        if (who == null) { accounts.remove(id); owned.remove(id); return }
+        accounts[id] = who
+        owned[id] = runCatching { JSONArray(file(id).readText()).objects().map { Owned(id, it) } }.getOrDefault(emptyList())
+    }
 
     fun signOut(id: StoreId) {
+        // Signing out forgets the account; the others that are kept stay.
+        if (id == StoreId.STEAM) SteamAccounts.current().takeIf { it.isNotEmpty() }?.let { SteamAccounts.forget(it) }
         runCatching { store(id).signOut() }
         accounts.remove(id); owned.remove(id); problems.remove(id)
         file(id).delete()

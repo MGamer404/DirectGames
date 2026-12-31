@@ -32,7 +32,9 @@ object Launch {
 
     /** Lets the store get everything ready; what it has to load first comes through [Engine.watch] ("start"). */
     fun prepare(game: GameEntry): Start {
-        val r = Shelf.store(game.origin!!.store).ask("prepare", args(game), "start") as JSONObject
+        val asked = args(game)
+        if (game.origin!!.store == StoreId.STEAM && game.origin.options["start"] == "goldberg") SteamAccounts.goldberg(game.origin.app).let { (id, name) -> asked.getJSONObject("options").put("as_id", id).put("as_name", name) }
+        val r = Shelf.store(game.origin.store).ask("prepare", asked, "start") as JSONObject
         fun strings(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
         val values = r.optJSONArray("registry").let { a -> if (a == null) emptyList() else (0 until a.length()).map { a.getJSONArray(it) } }
         for ((file, list) in values.groupBy { it.getString(0) }) Registry(File(game.folder, "windows/$file.reg")).apply { for (v in list) raw(v.getString(1), if (v.isNull(2)) null else v.getString(2), v.getString(3)) }.save()

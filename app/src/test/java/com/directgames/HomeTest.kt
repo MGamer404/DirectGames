@@ -292,6 +292,44 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Steam").performClick(); rule.waitForIdle(); shot("xmb-store")
             rule.onNodeWithContentDescription("Portal 2").assertExists()
             rule.onNodeWithText("Steam · 3").assertExists()
+            // Another kept account can take this one's place.
+            val accounts = com.directgames.stores.SteamAccounts
+            val (keeps, swaps, keep) = Triple(accounts.kept, accounts.swap, accounts.saved)
+            val name = Shelf.name
+            val named = accounts.named
+            val (had, called) = Shelf.owned[StoreId.STEAM]!! to Shelf.accounts[StoreId.STEAM]!!
+            var on = org.json.JSONObject("""{"id":"1","token":"a","persona":"player"}""")
+            accounts.kept = { on }; accounts.swap = { on = it }; Shelf.name = { on.optString("persona").ifEmpty { null } }
+            accounts.saved = com.directgames.stores.Vault("steam-accounts-test", object : com.directgames.stores.Vault.Seal { override fun close(open: ByteArray) = open; override fun open(closed: ByteArray) = closed })
+            accounts.saved.write(org.json.JSONObject("""{"2":{"id":"2","token":"b","persona":"Second one"}}"""))
+            try {
+                // Only SteamLite needs the owner: told who has the game, or that nobody does.
+                File(Paths.files, "stores").mkdirs()
+                File(Paths.files, "stores/steam-games-2.json").writeText("""[{"app":"77"}]""")
+                assertEquals(null, accounts.whose("0"))
+                assertEquals("Second one", accounts.whose("77")?.owner?.name)
+                assertEquals(null, accounts.whose("88")!!.owner)
+                val game = Shelf.entry(had.first())
+                for ((how, needs) in listOf("lite" to true, "goldberg" to false, "exe" to false)) {
+                    assertEquals(how, needs, accounts.lite(game, how))
+                    assertEquals(how, needs, accounts.lite(game.copy(origin = game.origin!!.copy(options = mapOf("start" to how)))))
+                }
+                // Goldberg keeps the account it first named for a game: the owner's, else the one in use.
+                accounts.named = com.directgames.stores.Vault("steam-goldberg-test", object : com.directgames.stores.Vault.Seal { override fun close(open: ByteArray) = open; override fun open(closed: ByteArray) = closed })
+                accounts.named.write(org.json.JSONObject())
+                assertEquals("2", accounts.goldberg("77").first)
+                assertEquals("1", accounts.goldberg("88").first)
+                rule.onNodeWithText("⇄  player").performClick()
+                rule.waitUntil(5_000) { rule.onAllNodesWithText("Second one").fetchSemanticsNodes().isNotEmpty() }; shot("xmb-accounts")
+                rule.onNodeWithText("Second one").performClick()
+                rule.waitUntil(5_000) { on.optString("id") == "2" && com.directgames.stores.Shelf.accounts[StoreId.STEAM] == "Second one" }
+                assertEquals(setOf("1", "2"), accounts.saved.read().keys().asSequence().toSet())
+                assertEquals("1", accounts.goldberg("88").first)
+                rule.waitForIdle()
+                // And back, for what follows.
+                scene.onActivity { accounts.use("1") }; rule.waitForIdle()
+            } finally { accounts.kept = keeps; accounts.swap = swaps; accounts.saved = keep; accounts.named = named; Shelf.name = name; Shelf.owned[StoreId.STEAM] = had; Shelf.accounts[StoreId.STEAM] = called; Shelf.problems.remove(StoreId.STEAM) }
+            rule.waitForIdle()
             rule.onNodeWithText("‹  Back").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Steam · 3").assertDoesNotExist()
             // What is loading is a card with its buttons.

@@ -104,6 +104,17 @@ impl Session {
         if *k != before { self.vault.write(k); }
     }
     pub fn forget(&self) { *self.kept.lock().unwrap() = Some(Value::Null); self.vault.write(&Value::Null); }
+    /// Another account takes this one's place (an empty one: nobody's). Gives back what was kept for the one that goes.
+    pub fn swap(&self, new: Value) -> Value {
+        // Not while a connection is being made with the old sign-in.
+        let _joining = self.joining.lock().unwrap();
+        self.drop_line();
+        let mut kept = self.kept.lock().unwrap();
+        let old = kept.take().unwrap_or_else(|| self.vault.read());
+        self.vault.write(&new);
+        *kept = Some(new);
+        old
+    }
     pub fn signed_in(&self) -> bool { !self.text("token").is_empty() }
     pub fn id(&self) -> u64 { self.text("id").parse().unwrap_or(0) }
     pub fn social(&self) -> bool { self.kept("social").as_bool().unwrap_or(false) }
