@@ -5,17 +5,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,42 +78,6 @@ private fun CountFriends() {
         }
     }
 }
-
-/**
- * A finger pushing down on a page below Home brings Home back. A list that has been scrolled goes back to its start first;
- * the next push leaves. What starts at the very top edge is for Android's notifications.
- */
-@Composable
-internal fun Modifier.pullHome(on: Boolean, home: () -> Unit): Modifier {
-    val go by rememberUpdatedState(home)
-    val pull = remember { Pull() }
-    if (!on) return this
-    val edge = with(LocalDensity.current) { 40.dp.toPx() }
-    val far = with(LocalDensity.current) { 60.dp.toPx() }
-    val lists = remember(edge, far) {
-        // What a list under the finger does not take.
-        object : NestedScrollConnection {
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput) { if (consumed.y != 0f) pull.scrolled = true else pull.left += available.y }
-                return Offset.Zero
-            }
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (!pull.scrolled && pull.from > edge && pull.left > far) { pull.left = 0f; go() }
-                return Velocity.Zero
-            }
-        }
-    }
-    return nestedScroll(lists)
-        .pointerInput(Unit) { awaitEachGesture { pull.from = awaitFirstDown(false, PointerEventPass.Initial).position.y; pull.left = 0f; pull.scrolled = false } }
-        // Where there is no list under the finger.
-        .pointerInput(edge, far) {
-            var down = 0f
-            detectVerticalDragGestures(onDragStart = { down = 0f }, onDragEnd = { if (pull.from > edge && down > far) go() }) { _, d -> down += d }
-        }
-}
-
-/** What one finger has done so far: where it went down, how far no list took it, and whether one has moved. */
-private class Pull { var from = 0f; var left = 0f; var scrolled = false }
 
 @Composable
 internal fun XmbRail(now: Int?, last: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {

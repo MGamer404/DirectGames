@@ -303,7 +303,12 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             fun pushDown() { rule.onRoot().performTouchInput { swipe(Offset(centerX, height * 0.35f), Offset(centerX, height * 0.85f), 300) }; rule.waitForIdle() }
             pushDown()
             rule.onNodeWithText("Rockstar Games", substring = true).assertDoesNotExist()
-            rule.onNodeWithText("STORES").performClick(); rule.waitForIdle()
+            // A short, slow push up springs back; a long one brings the page.
+            fun pushUp(to: Float, millis: Long) { rule.onRoot().performTouchInput { swipe(Offset(centerX, height * 0.8f), Offset(centerX, height * to), millis) }; rule.waitForIdle() }
+            pushUp(0.72f, 800)
+            rule.onNodeWithText("Rockstar Games", substring = true).assertDoesNotExist()
+            pushUp(0.25f, 300)
+            rule.onNodeWithText("Rockstar Games", substring = true).assertExists()
             // A signed-in store opens the grid of what it sells; a game in it opens its page.
             rule.onNodeWithText("Steam").performClick(); rule.waitForIdle(); shot("xmb-store")
             rule.onNodeWithContentDescription("Portal 2").assertExists()

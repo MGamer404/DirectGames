@@ -253,11 +253,16 @@ fun Line(title: String, value: String? = null, chosen: Boolean = false, warn: Bo
     }
 }
 
+/** True for what is on screen only in passing, as the other end of the XMB's sliding sheet: it takes no focus. */
+internal val LocalBystander = compositionLocalOf { false }
+
 /** Puts the controller's focus on [better] if that is there, else on the first choice, as soon as there is one. */
 @Composable
 fun FocusFirst(on: FocusRequester, key: Any?, better: FocusRequester? = null) {
     val input = LocalInputModeManager.current
-    LaunchedEffect(key) {
+    val aside = LocalBystander.current
+    LaunchedEffect(key, aside) {
+        if (aside) return@LaunchedEffect
         // After a touch Android hides the focus until a button is pressed; with a controller
         // attached it is wanted at once. Lists that are still loading get a few more tries.
         if (InputDevice.getDeviceIds().any { Pads.isPad(InputDevice.getDevice(it)) }) input.requestInputMode(InputMode.Keyboard)
