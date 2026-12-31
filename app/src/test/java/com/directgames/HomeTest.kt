@@ -274,6 +274,8 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             assertEquals("en", com.directgames.core.Words.language)
             rule.onAllNodesWithText("Settings").onFirst().performClick(); rule.waitForIdle(); shot("xmb-settings")
             rule.onNodeWithText("Theme").assertExists()
+            rule.onNodeWithText("Orientation").assertDoesNotExist()
+            scene.onActivity { assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, it.requestedOrientation) }
             rule.onNodeWithText("Language").assertDoesNotExist()
             rule.onNodeWithText("Theme").performClick(); rule.waitForIdle(); shot("xmb-theme")
             rule.onAllNodesWithText("DirectGames").onLast().performClick(); rule.waitForIdle()

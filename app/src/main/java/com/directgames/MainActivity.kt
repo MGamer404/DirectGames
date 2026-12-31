@@ -37,15 +37,16 @@ class MainActivity : ComponentActivity() {
         setContent { AppTheme { Home(this) } }
     }
 
-    /** Turns the pages the way the user wants them. */
+    /** Turns the pages the way the user wants them; the XMB look is made for sideways only. */
     fun turn() {
-        requestedOrientation = when (Settings.orientation) { "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE; "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT; else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+        requestedOrientation = when (if (Settings.xmb) "landscape" else Settings.orientation) { "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE; "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT; else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
 
     /** The chosen look, with its language; only while this screen is in front, so that games keep theirs. */
     fun look() {
         Xmb.on = Settings.xmb
         Words.load(this)
+        turn()
     }
 
     override fun onStart() {
