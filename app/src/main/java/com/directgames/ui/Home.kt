@@ -204,7 +204,7 @@ fun Home(activity: MainActivity) {
         when {
             !agreed && g.main != "Stream" && EasyAntiCheat.asks(g) -> guarded = g
             g.main == "Stream" -> stream(g)
-            g.app != null && PortSaves.of(g.app) != null -> PortPlay.start(g.name, g.app)
+            g.app != null && g.shortcut == null && PortSaves.of(g.app) != null -> PortPlay.start(g.name, g.app)
             g.app != null -> if (!AndroidGames.open(activity, g)) Toast.makeText(activity, "${g.name} is no longer installed", Toast.LENGTH_LONG).show()
             g.exe.isEmpty() -> install(g)
             g.mac -> GameActivity.open(activity, g)
