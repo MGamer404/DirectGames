@@ -57,7 +57,7 @@ object Saves {
             fun walk(d: File) {
                 for (f in d.listFiles().orEmpty()) {
                     // Links lead into Wine's or the phone's own folders.
-                    if (Files.isSymbolicLink(f.toPath())) continue
+                    if (Files.isSymbolicLink(f.toPath()) || f.name == ".ciopfs") continue
                     val name = f.relativeTo(dir).path
                     if (skip.containsMatchIn(name) || comesAgain("$prefix/$name")) continue
                     if (f.isDirectory) walk(f) else out["$prefix/$name"] = f
