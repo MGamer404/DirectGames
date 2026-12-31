@@ -73,13 +73,14 @@ internal fun XmbStoreGrid(store: StoreId, library: List<GameEntry>, covered: Boo
         XmbHomeBackdrop(front, false)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
         Column(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxWidth().height(m.dp(150)).padding(horizontal = m.dp(95))) {
-                Chip(Modifier.align(Alignment.CenterStart), "‹  " + Words.of("Back"), onClick = onClose)
-                Chip(Modifier.align(Alignment.Center).width(m.dp(640)), if (search.isEmpty()) Words.of("Search") else "$search  ✕", faint = search.isEmpty()) {
+            // Search in the middle with the account switch beside it; the two sides are as wide as each other, so nothing lies on anything.
+            Row(Modifier.fillMaxWidth().height(m.dp(150)).padding(horizontal = m.dp(95)), Arrangement.spacedBy(m.dp(20)), Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { Chip(Modifier, "‹  " + Words.of("Back"), onClick = onClose) }
+                Chip(Modifier.width(m.dp(480)), if (search.isEmpty()) Words.of("Search") else "$search  ✕", faint = search.isEmpty()) {
                     if (search.isEmpty()) searching = true else search = ""
                 }
-                Row(Modifier.align(Alignment.CenterEnd), Arrangement.spacedBy(m.dp(20)), Alignment.CenterVertically) {
-                    if (store == StoreId.STEAM) Chip(Modifier.widthIn(max = m.dp(360)), "⇄  " + (Shelf.accounts[store] ?: ""), onClick = { steamSwitcher = true })
+                if (store == StoreId.STEAM) Chip(Modifier.widthIn(max = m.dp(280)), "⇄  " + (Shelf.accounts[store] ?: ""), onClick = { steamSwitcher = true })
+                Row(Modifier.weight(1f), Arrangement.spacedBy(m.dp(20), Alignment.End), Alignment.CenterVertically) {
                     Text("${store.short} · ${games.size}", color = Color.White, maxLines = 1, fontSize = m.sp(28), style = MaterialTheme.typography.titleMedium)
                     Chip(Modifier, Words.of("Options"), onClick = { managing = true })
                 }
