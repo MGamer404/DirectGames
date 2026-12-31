@@ -272,6 +272,11 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         try {
             scene.close(); scene = ActivityScenario.launch(MainActivity::class.java); rule.waitForIdle(); shot("xmb-games")
             assertEquals("en", com.directgames.core.Words.language)
+            // The Home: A on the chosen game brings its options, B takes them away.
+            rule.onNodeWithContentDescription("DiRT Showdown").performClick(); rule.waitForIdle(); shot("xmb-options")
+            rule.onNodeWithText("Artwork").assertExists()
+            rule.onNodeWithText("Back").performClick(); rule.waitForIdle()
+            rule.onNodeWithText("Artwork").assertDoesNotExist()
             rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle(); shot("xmb-settings")
             rule.onNodeWithText("Theme").assertExists()
             rule.onNodeWithText("Orientation").assertDoesNotExist()

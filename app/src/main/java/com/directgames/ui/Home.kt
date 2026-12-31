@@ -125,10 +125,12 @@ fun Home(activity: MainActivity) {
         all.filter { g -> (when (filter) { ALL, INSTALLED -> true; ANDROID -> g.app != null; else -> g.origin?.store?.name == filter && (filter != StoreId.XBOX.name || g.id in kinds[kind].orEmpty()) }) && (search.isBlank() || g.name.contains(search.trim(), true)) }.let { l -> l to l.count { it.id in here } }
     }
     val clouds = remember(owned) { owned[StoreId.XBOX.ordinal].orEmpty().filter { it.cloud != null }.map(Shelf::id).toSet() }
+    // The XMB Home holds what is installed or was added, and pinned streams.
+    val shelf = remember(mine, search) { mine.filter { (it.here || it.streamed) && (search.isBlank() || it.name.contains(search.trim(), true)) } }
     val cycle by activity.cycle
     var cycled by remember { mutableIntStateOf(cycle) }
-    LaunchedEffect(cycle) { if (cycle != cycled) { cycled = cycle; if (page == 0) filter(filters[(filters.indexOf(filter) + 1) % filters.size]) } }
-    val front = list.firstOrNull { it.id == shown } ?: list.firstOrNull()
+    LaunchedEffect(cycle) { if (cycle != cycled) { cycled = cycle; if (page == 0) { if (Xmb.on) searching = true else filter(filters[(filters.indexOf(filter) + 1) % filters.size]) } } }
+    val front = (if (Xmb.on) shelf else list).let { l -> l.firstOrNull { it.id == shown } ?: l.firstOrNull() }
     // The large picture of a game that is not installed comes when one stays with it.
     LaunchedEffect(front?.id) { val g = front; if (g != null && g.exe.isEmpty() && g.origin != null && Settings.art != "off" && !g.art.isFile) { delay(500); withContext(Shelf.few) { Shelf.fetch(g, true) } } }
     var looks by remember { mutableIntStateOf(0) }
@@ -150,6 +152,11 @@ fun Home(activity: MainActivity) {
     var waiting by remember { mutableStateOf<GameEntry?>(null) }
     var adding by remember { mutableStateOf(false) }
     var options by remember { mutableStateOf<GameEntry?>(null) }
+    // Where the options open: "" their first tab, "art" the pictures, "remove" the question whether to remove it.
+    var optionsAt by remember { mutableStateOf("") }
+    // The options under the chosen game on the XMB Home.
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(page) { if (page != 0) opened = false }
     // The game whose page is open.
     var details by remember { mutableStateOf<String?>(null) }
     // A game's page says whether there is a port of it, from what was read before: nobody loads lists he has never asked for.
@@ -193,11 +200,11 @@ fun Home(activity: MainActivity) {
             val wide = maxWidth > maxHeight
             val layout = remember(looks, wide, page) { Settings.gameLayout(wide) }
             val plays = !adding && options == null && details == null && installing == null && !loading && starting == null && guarded == null && !layouts
-            if (page == 0) Scene(front, wide, plays, layout) else if (page == RETRO) RetroScene(retro, retros, wide) else Backdrop(null)
+            if (page == 0) { if (Xmb.on) XmbHomeBackdrop(front, opened) else Scene(front, wide, plays, layout) } else if (page == RETRO) RetroScene(retro, retros, wide) else Backdrop(null)
             // Sideways there is room for the tabs and the stores in one line.
             val beside = !Xmb.on && wide && maxWidth >= 880.dp
             val chips = @Composable { modifier: Modifier ->
-                if (page == 0) Filters(filters, filter, search, if (search.isEmpty() && filter == INSTALLED) own else list.size, kind, kinds.mapValues { it.value.size }, modifier, { kind = it; Settings.xbox = it; shown = null }, { filter(it) }, { connection = true }, { layouts = true }, { if (search.isEmpty()) searching = true else search = "" })
+                if (page == 0 && !Xmb.on) Filters(filters, filter, search, if (search.isEmpty() && filter == INSTALLED) own else list.size, kind, kinds.mapValues { it.value.size }, modifier, { kind = it; Settings.xbox = it; shown = null }, { filter(it) }, { connection = true }, { layouts = true }, { if (search.isEmpty()) searching = true else search = "" })
             }
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 if (Xmb.on) XmbTopBar(page, { page = it }) {
@@ -217,9 +224,12 @@ fun Home(activity: MainActivity) {
                 if (!beside) chips(Modifier)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (page) {
-                        0 -> key(filter, search, if (filter == StoreId.XBOX.name) kind else "", layout) {
+                        0 -> if (Xmb.on) XmbHome(shelf, front, search, opened, { opened = it }, HomeDoes(
+                            { shown = it.id }, { play(it) }, { details = it.id }, { optionsAt = ""; options = it },
+                            { optionsAt = "art"; options = it }, { optionsAt = "remove"; options = it }, { files { adding = true } }, { searching = true }, { search = "" },
+                        )) else key(filter, search, if (filter == StoreId.XBOX.name) kind else "", layout) {
                             val g = Games(list, own, front, wide, clouds, filter == ALL && search.isEmpty(), if (games.isEmpty() && filters.size == 1) "Add your first game" else "No games found", plays,
-                                { shown = it.id }, { files { adding = true } }, { play(it) }, { details = it.id }, { if (it.here) options = it })
+                                { shown = it.id }, { files { adding = true } }, { play(it) }, { details = it.id }, { if (it.here) { optionsAt = ""; options = it } })
                             GamesPage(g, layout, remember(looks) { Settings.letters(layout) }, activity.turn.intValue, back)
                         }
                         1 -> StoresPage(activity) { s -> page = 0; filter(s.name) }
@@ -243,13 +253,13 @@ fun Home(activity: MainActivity) {
         else DetailsPage(g, o, listOfNotNull(
             PageButton(g.main) { play(g) }, PageButton("Stream") { stream(g) }.takeIf { g.main != "Stream" && o?.cloud != null },
             PageButton("Install") { install(g) }.takeIf { g.main == "Stream" && o?.installs == true },
-            PageButton(if (g.streamed) "Unpin" else "Pin") { Settings.streams = Settings.streams.let { if (g.streamed) it - g.id else it + (g.id to System.currentTimeMillis()) }; pins++ }.takeIf { !g.here && o?.cloud != null }, PageButton("Options", "X") { options = g }.takeIf { g.here },
+            PageButton(if (g.streamed) "Unpin" else "Pin") { Settings.streams = Settings.streams.let { if (g.streamed) it - g.id else it + (g.id to System.currentTimeMillis()) }; pins++ }.takeIf { !g.here && o?.cloud != null }, PageButton("Options", "X") { optionsAt = ""; options = g }.takeIf { g.here },
             Ports.of(g).let { all -> PageButton(if (all.size > 1) "Android ports" else "Android port") { if (all.size == 1) port = all[0].id else { ports = g.name; portView.only = all.map { it.id }.toSet(); portView.filter = PortFilter.ALL; details = null; page = RECOMPS } }.takeIf { all.isNotEmpty() } },
         )) { details = null }
     }
     port?.let { id -> Ports.list.firstOrNull { it.id == id }?.let { p -> PortSheet(activity, p, { files(it) }) { port = null } } }
     PortPlay.Question()
-    options?.let { g -> GameOptions(activity, g, { options = null; reload() }) { files(it) } }
+    options?.let { g -> GameOptions(activity, g, { options = null; reload() }, optionsAt) { files(it) } }
     installing?.let { o -> InstallSheet(o) { installing = null } }
     if (loading) DownloadsSheet({ loading = false; updating = true }) { loading = false }
     if (updating) UpdateSheet(activity, { updating = false }) { updating = false; loading = true }
