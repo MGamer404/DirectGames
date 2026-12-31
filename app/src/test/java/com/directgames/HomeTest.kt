@@ -843,7 +843,7 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         fun blocks(gb: Int) = gb * (1 shl 18)
         org.robolectric.shadows.ShadowStatFs.registerStats(phone, blocks(486), blocks(74), blocks(74)); org.robolectric.shadows.ShadowStatFs.registerStats(card, blocks(990), blocks(83), blocks(83))
         fun game(id: String, name: String, place: File, gb: Double, own: Boolean, colour: Int) {
-            val dir = File(place, if (own) "DirectGames/Games/$name" else "Winlator/Games/$name")
+            val dir = File(place, if (own) "DirectGames XMB/Games/$name" else "Winlator/Games/$name")
             File(dir, "game.exe").apply { parentFile!!.mkdirs(); writeText("MZ") }
             // Files with a size and nothing in them.
             java.io.RandomAccessFile(File(dir, "data.pak"), "rw").use { it.setLength((gb * (1L shl 30)).toLong()) }
@@ -855,7 +855,7 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         for (g in listOf("g1", "g2")) Library.load().firstOrNull { it.id == g }?.let { Library.remove(it, true) }
         game("s1", "STAR WARS Jedi: Survivor", phone, 140.0, true, 0xFFB91C1C.toInt()); game("s2", "Grand Theft Auto V Legacy", card, 130.0, true, 0xFF15803D.toInt()); game("s3", "Halo Infinite", phone, 73.0, true, 0xFF1D4ED8.toInt())
         game("s4", "Titanfall 2", card, 72.0, false, 0xFFEA580C.toInt()); game("s5", "Brawlhalla", phone, 0.003, true, 0xFF9333EA.toInt())
-        for ((i, n) in listOf("2026-12-28 auto", "2026-12-29 auto", "2026-12-29").withIndex()) File(Saves.folder(Library.load().first { it.id == "s5" }).apply { mkdirs() }, "$n.zip").let { z -> Saves.write(mapOf("windows/users/x/a" to File(phone, "DirectGames/Games/Brawlhalla/game.exe")), "m$i", z); z.setLastModified(1_790_000_000_000 + i) }
+        for ((i, n) in listOf("2026-12-28 auto", "2026-12-29 auto", "2026-12-29").withIndex()) File(Saves.folder(Library.load().first { it.id == "s5" }).apply { mkdirs() }, "$n.zip").let { z -> Saves.write(mapOf("windows/users/x/a" to File(phone, "DirectGames XMB/Games/Brawlhalla/game.exe")), "m$i", z); z.setLastModified(1_790_000_000_000 + i) }
         scene.onActivity { it.visits.intValue++ }; rule.waitForIdle()
         try { body(phone, card) } finally { Move.current = null; Wipe.folder(top, top.parentFile!!) }
     }
@@ -886,7 +886,7 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
 
     @Test fun `a game is moved to the card, and its backups are cleared`() = stored { phone, card ->
         fun of() = Library.load().first { it.id == "s5" }
-        val was = File(phone, "DirectGames/Games/Brawlhalla"); val now = File(card, "DirectGames/Games/Brawlhalla")
+        val was = File(phone, "DirectGames XMB/Games/Brawlhalla"); val now = File(card, "DirectGames XMB/Games/Brawlhalla")
         fun open() { scene.onActivity { a -> a.setContent { com.directgames.ui.AppTheme { com.directgames.ui.GameStorageSheet(a, of(), {}, {}, {}) } } }; comes("Brawlhalla  ·  Storage"); settle() }
         open(); shot("storage-game")
         rule.onNodeWithText("Where").performClick(); rule.waitForIdle(); settle(); shot("storage-where")
