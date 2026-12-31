@@ -118,6 +118,9 @@ internal fun Modifier.slides(slide: XmbSlide, on: Boolean, page: Int, below: Int
         .pointerInput(slide, edge) { detectVerticalDragGestures { change, dy -> if (free()) { slide.drag(dy); change.consume() } } }
 }
 
+/** How far the word row stands above the lower edge on Home. */
+private const val FOOT = 8
+
 /** What the sheet carries: [home] on top, the word row, and the [pulled] page under it; each only while it can be seen. */
 @Composable
 internal fun XmbSheet(slide: XmbSlide, page: Int, below: Int, held: Boolean, onPage: (Int) -> Unit, home: @Composable () -> Unit, pulled: @Composable (Int) -> Unit) {
@@ -127,8 +130,9 @@ internal fun XmbSheet(slide: XmbSlide, page: Int, below: Int, held: Boolean, onP
     val atPage by remember(slide) { derivedStateOf { slide.at > 0f } }
     val half by remember(slide) { derivedStateOf { slide.at >= 0.5f } }
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
-        // The words stand 41 pixels above the lower edge on Home, and 7 below the bar over a page.
-        val way = with(LocalDensity.current) { (maxHeight - m.dp(41) - m.dp(66) - m.dp(7)).toPx() }
+        // The words stand [FOOT] pixels above the lower edge on Home, level with the button hints and clear of the chosen
+        // game's name; over a page, 7 below the bar.
+        val way = with(LocalDensity.current) { (maxHeight - m.dp(FOOT) - m.dp(66) - m.dp(7)).toPx() }
         SideEffect { slide.way = way }
         if (page == 0 || atHome) Box(Modifier.fillMaxSize().graphicsLayer { translationY = -slide.at * slide.way }) {
             CompositionLocalProvider(LocalBystander provides (page != 0)) { home() }
@@ -137,6 +141,6 @@ internal fun XmbSheet(slide: XmbSlide, page: Int, below: Int, held: Boolean, onP
             CompositionLocalProvider(LocalBystander provides (page == 0)) { pulled(pull) }
         }
         // Laid out from the foot, where Home has it: nothing measured is needed to stand right there.
-        if (page != 0 || !held) XmbRail(if (half) pull else null, below, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = m.dp(41)).graphicsLayer { translationY = -slide.at * slide.way }, onPage)
+        if (page != 0 || !held) XmbRail(if (half) pull else null, below, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = m.dp(FOOT)).graphicsLayer { translationY = -slide.at * slide.way }, onPage)
     }
 }
