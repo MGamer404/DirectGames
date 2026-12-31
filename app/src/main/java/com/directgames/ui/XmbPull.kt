@@ -83,13 +83,14 @@ private fun CountFriends() {
 internal fun XmbRail(now: Int?, last: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
     val m = measure()
     CountFriends()
-    Row(modifier, Arrangement.spacedBy(m.dp(8), Alignment.CenterHorizontally), Alignment.CenterVertically) {
+    // Nor here: L2 and R2 go along the row, Down brings the pages up and Up takes them down again.
+    Row(modifier.focusProperties { canFocus = false }, Arrangement.spacedBy(m.dp(8), Alignment.CenterHorizontally), Alignment.CenterVertically) {
         if (now != null) XmbKey("L2")
         for (page in XMB_PULL) {
             val shape = RoundedCornerShape(50)
             val on = page == now
             Box(
-                Modifier.then(if (now == null) Modifier.focusProperties { canFocus = false }.clickable { onPick(page) } else Modifier.choice(shape, wait = true) { onPick(page) })
+                Modifier.then(if (now == null) Modifier.clickable { onPick(page) } else Modifier.choice(shape) { onPick(page) })
                     .then(if (on) Modifier.border(m.dp(3), Color.White.copy(alpha = 0.85f), shape) else Modifier).height(m.dp(66)).padding(horizontal = m.dp(21)),
                 contentAlignment = Alignment.Center,
             ) {

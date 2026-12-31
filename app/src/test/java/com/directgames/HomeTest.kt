@@ -313,6 +313,9 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Steam").performClick(); rule.waitForIdle(); shot("xmb-store")
             rule.onNodeWithContentDescription("Portal 2").assertExists()
             rule.onNodeWithText("Steam · 3").assertExists()
+            // Up goes no further than the grid's own buttons: nothing that lies under it is reached.
+            repeat(4) { press(android.view.KeyEvent.KEYCODE_DPAD_UP) }
+            rule.onNodeWithText("Steam · 3").assertExists()
             // By rating: under Steam's words, with the score on the cover.
             val ask = com.directgames.stores.SteamRatings.get
             com.directgames.stores.SteamRatings.get = { """{"response":{"store_items":[{"appid":0,"success":1,"reviews":{"summary_filtered":{"review_count":900,"percent_positive":97,"review_score_label":"Overwhelmingly Positive"}}},{"appid":1,"success":1,"reviews":{"summary_filtered":{"review_count":800,"percent_positive":85,"review_score_label":"Very Positive"}}},{"appid":2,"success":15}]}}""" }
@@ -371,6 +374,12 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Take off the list").assertExists()
             rule.onNodeWithText("FRIENDS").performClick(); rule.waitForIdle(); shot("xmb-friends")
             pushDown()
+            rule.onNodeWithContentDescription("DiRT Showdown").assertExists()
+            // The controller never lands on the bars: Up from the top of a page brings Home.
+            rule.onNodeWithText("STORES").performClick(); rule.waitForIdle()
+            repeat(3) { press(android.view.KeyEvent.KEYCODE_DPAD_UP) }
+            rule.onNodeWithText("Rockstar Games", substring = true).assertDoesNotExist()
+            rule.onNodeWithContentDescription("Settings").assertIsNotFocused()
             rule.onNodeWithContentDescription("DiRT Showdown").assertExists()
             rule.onNodeWithText("FRIENDS").performClick(); rule.waitForIdle()
             rule.onNodeWithContentDescription("Home").performClick(); rule.waitForIdle()

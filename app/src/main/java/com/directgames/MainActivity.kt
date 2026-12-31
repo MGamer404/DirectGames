@@ -30,6 +30,9 @@ class MainActivity : ComponentActivity() {
     /** Goes up with Y: the next filter of the library. */
     val cycle = mutableIntStateOf(0)
 
+    /** A store's grid lies over the pages, which then stay where they are. */
+    var covered = false
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         // Opened once by an installer and now by its icon: Android would lay a second one over the open game.
@@ -86,6 +89,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
+        // Up that nothing on a page below Home has taken: there is nothing above, so Home comes back. Not while the key is held.
+        if (code == KeyEvent.KEYCODE_DPAD_UP && Xmb.on && page.intValue in XMB_PULL && !covered) {
+            if (e.repeatCount == 0) page.intValue = 0
+            return true
+        }
         when (code) {
             KeyEvent.KEYCODE_BUTTON_L1 -> turnPage(-1)
             KeyEvent.KEYCODE_BUTTON_R1 -> turnPage(1)
