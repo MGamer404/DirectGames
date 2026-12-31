@@ -9,12 +9,13 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.directgames"
+        // Stands beside upstream's com.directgames; the code's own names stay.
+        applicationId = "com.directgames.xmb"
         minSdk = 30
         // Android lets an app run programs from its own folder only up to this level.
         targetSdk = 28
         versionCode = 45
-        versionName = "0.8.5"
+        versionName = "0.8.5.1"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {
