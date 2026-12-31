@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.directgames.core.GameEntry
@@ -94,7 +96,7 @@ internal fun XmbStoreGrid(store: StoreId, library: List<GameEntry>, covered: Boo
                     LaunchedEffect(g.id) { if (!g.cover.isFile) { delay(150); withContext(Shelf.few) { Shelf.fetch(g, false) } } }
                     Box(
                         Modifier.aspectRatio(2f / 3f).then(if (chosen) Modifier.focusRequester(card) else Modifier)
-                            .choice(shape, 1.05f, onFocus = { shown = g.id }) { shown = g.id; onOpen(g) }
+                            .choice(shape, 1.05f, onFocus = { shown = g.id }) { shown = g.id; onOpen(g) }.semantics { contentDescription = g.name }
                             .background(Xmb.palette.tile).then(if (chosen) Modifier.border(m.dp(4), Color.White.copy(alpha = 0.85f), shape) else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {

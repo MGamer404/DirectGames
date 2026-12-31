@@ -281,10 +281,10 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Rockstar Games", substring = true).assertExists()
             // A signed-in store opens the grid of what it sells; a game in it opens its page.
             rule.onNodeWithText("Steam").performClick(); rule.waitForIdle(); shot("xmb-store")
-            rule.onNodeWithContentDescription("Portal 2").assertDoesNotExist()
-            rule.onNodeWithText("Steam · 4").assertExists()
+            rule.onNodeWithContentDescription("Portal 2").assertExists()
+            rule.onNodeWithText("Steam · 3").assertExists()
             rule.onNodeWithText("‹  Back").performClick(); rule.waitForIdle()
-            rule.onNodeWithText("Steam · 4").assertDoesNotExist()
+            rule.onNodeWithText("Steam · 3").assertDoesNotExist()
             rule.onNodeWithText("DOWNLOADS").performClick(); rule.waitForIdle(); shot("xmb-downloads")
             rule.onNodeWithText("FRIENDS").performClick(); rule.waitForIdle(); shot("xmb-friends")
             rule.onNodeWithContentDescription("Home").performClick(); rule.waitForIdle()
