@@ -374,7 +374,7 @@ fun SettingsPage(activity: MainActivity, files: (() -> Unit) -> Unit) {
                 when (tab) {
                     0 -> {
                         Pick("Theme", listOf(Option("XMB", true), Option("DirectGames", false)), Settings.xmb) { Settings.xmb = it; activity.look(); version++ }
-                        Pick("Orientation", listOf(Option("Auto", "auto"), Option("Landscape", "landscape"), Option("Portrait", "portrait")), Settings.orientation) { Settings.orientation = it; activity.turn(); version++ }
+                        if (!Settings.xmb) Pick("Orientation", listOf(Option("Auto", "auto"), Option("Landscape", "landscape"), Option("Portrait", "portrait")), Settings.orientation) { Settings.orientation = it; activity.turn(); version++ }
                         Line("Layout", remember(version) { val (a, b) = Settings.gameLayout(true) to Settings.gameLayout(false); if (a == b) Words.of(a.title) else Words.of(a.title) + "  ·  " + Words.of(b.title) }) { open = "layout" }
                         Pick("Game art", arts, Settings.art) { Settings.art = it; version++ }
                         Line("Previews", onOff(Settings.previews)) { Settings.previews = !Settings.previews; version++ }
