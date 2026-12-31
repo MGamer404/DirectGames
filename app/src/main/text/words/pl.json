@@ -1163,5 +1163,17 @@
 "Another app installed this game. Uninstalling deletes its files, so that app loses it too.": "Another app installed this game. Uninstalling deletes its files, so that app loses it too.",
 "Library {}": "Library {}",
 "Install here": "Install here",
-"Not there now": "Not there now"
+"Not there now": "Not there now",
+"A–Z": "A–Z",
+"Not enough reviews": "Not enough reviews",
+"Loading Steam ratings… {} to go": "Loading Steam ratings… {} to go",
+"Overwhelmingly Positive": "Overwhelmingly Positive",
+"Very Positive": "Very Positive",
+"Positive": "Positive",
+"Mostly Positive": "Mostly Positive",
+"Mixed": "Mixed",
+"Mostly Negative": "Mostly Negative",
+"Negative": "Negative",
+"Very Negative": "Very Negative",
+"Overwhelmingly Negative": "Overwhelmingly Negative"
 }

@@ -292,6 +292,16 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Steam").performClick(); rule.waitForIdle(); shot("xmb-store")
             rule.onNodeWithContentDescription("Portal 2").assertExists()
             rule.onNodeWithText("Steam · 3").assertExists()
+            // By rating: under Steam's words, with the score on the cover.
+            val ask = com.directgames.stores.SteamRatings.get
+            com.directgames.stores.SteamRatings.get = { """{"response":{"store_items":[{"appid":0,"success":1,"reviews":{"summary_filtered":{"review_count":900,"percent_positive":97,"review_score_label":"Overwhelmingly Positive"}}},{"appid":1,"success":1,"reviews":{"summary_filtered":{"review_count":800,"percent_positive":85,"review_score_label":"Very Positive"}}},{"appid":2,"success":15}]}}""" }
+            try {
+                rule.onNodeWithText("⇅  A–Z").performClick()
+                rule.waitUntil(5_000) { rule.onAllNodesWithText("OVERWHELMINGLY POSITIVE  ·  1").fetchSemanticsNodes().isNotEmpty() }; shot("xmb-store-rating")
+                rule.onNodeWithText("NOT ENOUGH REVIEWS  ·  1").assertExists()
+                rule.onNodeWithText("⇅  Rating").performClick(); rule.waitForIdle()
+                rule.onNodeWithText("OVERWHELMINGLY POSITIVE  ·  1").assertDoesNotExist()
+            } finally { com.directgames.stores.SteamRatings.get = ask }
             // Another kept account can take this one's place.
             val accounts = com.directgames.stores.SteamAccounts
             val (keeps, swaps, keep) = Triple(accounts.kept, accounts.swap, accounts.saved)

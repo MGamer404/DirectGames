@@ -33,6 +33,32 @@ class LibrariesTest {
     private fun note(root: File, app: Int, dir: String, name: String = dir, flags: Int = 4) =
         put(root, "steamapps/appmanifest_$app.acf", "\"AppState\"\n{\n\t\"appid\"\t\t\"$app\"\n\t\"name\"\t\t\"$name\"\n\t\"StateFlags\"\t\t\"$flags\"\n\t\"installdir\"\t\t\"$dir\"\n\t\"buildid\"\t\t\"7\"\n}\n")
 
+    @Test fun `Steam's ratings are asked once, grouped by its words, and search finds by words`() {
+        val get = com.directgames.stores.SteamRatings.get
+        File(Paths.files, "stores/steam-ratings.json").delete(); com.directgames.stores.SteamRatings.forget()
+        var asked = 0
+        com.directgames.stores.SteamRatings.get = { asked++
+            """{"response":{"store_items":[
+              {"appid":1,"success":1,"reviews":{"summary_filtered":{"review_count":900,"percent_positive":97,"review_score_label":"Overwhelmingly Positive"}}},
+              {"appid":2,"success":1,"reviews":{"summary_filtered":{"review_count":40,"percent_positive":100,"review_score_label":"Positive"}}},
+              {"appid":3,"success":15}]}}""" }
+        try {
+            val r = com.directgames.stores.SteamRatings
+            assertEquals(listOf("1", "2", "3"), r.missing(listOf("1", "2", "3", "x")))
+            r.fetch(listOf("1", "2", "3"))
+            assertEquals("Overwhelmingly Positive", r.group(r.of("1")))
+            // Too few reviews to be ranked, though the score is known.
+            assertNull(r.group(r.of("2"))); assertEquals(100, r.of("2")!!.percent)
+            assertEquals(-1, r.of("3")!!.percent)
+            assertTrue(r.missing(listOf("1", "2", "3")).isEmpty())
+            assertEquals(listOf("1"), r.missing(listOf("1"), System.currentTimeMillis() + 31L * 24 * 3600_000))
+            assertEquals(1, asked)
+            assertTrue(r.matches("The Witcher® 3: Wild Hunt", "wild witcher 3"))
+            assertTrue(r.matches("Pokémon", "pokemon"))
+            assertFalse(r.matches("Portal 2", "portal 3"))
+        } finally { com.directgames.stores.SteamRatings.get = get }
+    }
+
     @Test fun `a folder inside a library means the library`() {
         val root = temp.newFolder("lib")
         File(root, "steamapps/common").mkdirs()

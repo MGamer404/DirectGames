@@ -1,5 +1,7 @@
 package com.directgames.ui
 
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import com.directgames.stores.SteamRatings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +37,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** A game's rating, when it is one of Steam's and has been asked about. */
+private fun rating(g: GameEntry) = g.origin?.takeIf { it.store == StoreId.STEAM }?.let { SteamRatings.of(it.app) }
+
 /**
  * Everything the account owns at [store], in a grid over the chosen game's background, A to Z. [library]: what is here already,
  * so that an installed game is shown as itself. [covered]: something lies over the grid and has the controller.
@@ -46,11 +51,30 @@ internal fun XmbStoreGrid(store: StoreId, library: List<GameEntry>, covered: Boo
     var searching by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf(false) }
     val owned = Shelf.owned[store].orEmpty()
-    val games = remember(owned, library, search) {
-        val here = library.associateBy { it.id }
-        owned.map { o -> here[Shelf.id(o)] ?: Shelf.entry(o) }.distinctBy { it.id }
-            .filter { search.isBlank() || it.name.contains(search.trim(), true) }.sortedBy { it.name.lowercase() }
+    // Steam's games can also stand by how Steam's users rate them, under Steam's own words for that.
+    var byRating by remember { mutableStateOf(store == StoreId.STEAM && SteamRatings.byRating) }
+    var learned by remember { mutableIntStateOf(0) }
+    var toGo by remember { mutableIntStateOf(0) }
+    LaunchedEffect(byRating, owned) {
+        if (!byRating) return@LaunchedEffect
+        val missing = withContext(Dispatchers.IO) { SteamRatings.missing(owned.map { it.app }) }
+        toGo = missing.size
+        for (some in missing.chunked(100)) {
+            // No net, or Steam says no: what is known stays, the rest is asked another time.
+            if (withContext(Dispatchers.IO) { runCatching { SteamRatings.fetch(some) }.isFailure }) break
+            toGo -= some.size; learned++
+            delay(300)
+        }
+        toGo = 0
     }
+    val games = remember(owned, library, search, byRating, learned) {
+        val here = library.associateBy { it.id }
+        val all = owned.map { o -> here[Shelf.id(o)] ?: Shelf.entry(o) }.distinctBy { it.id }.filter { search.isBlank() || SteamRatings.matches(it.name, search.trim()) }.sortedBy { it.name.lowercase() }
+        if (!byRating) all else all.sortedWith(compareBy<GameEntry> { g -> SteamRatings.group(rating(g))?.let { SteamRatings.LABELS.indexOf(it) } ?: Int.MAX_VALUE }
+            .thenByDescending { g -> rating(g)?.takeIf { SteamRatings.group(it) != null }?.percent ?: 0 })
+    }
+    // Heading by heading, in the order the games stand.
+    val groups = remember(games, byRating, learned) { if (byRating) games.groupBy { SteamRatings.group(rating(it)) }.toList() else listOf(null to games) }
     var shown by rememberSaveable(store) { mutableStateOf<String?>(null) }
     val front = games.firstOrNull { it.id == shown } ?: games.firstOrNull()
     // The large picture comes when one stays with a game.
@@ -76,10 +100,11 @@ internal fun XmbStoreGrid(store: StoreId, library: List<GameEntry>, covered: Boo
             // Search in the middle with the account switch beside it; the two sides are as wide as each other, so nothing lies on anything.
             Row(Modifier.fillMaxWidth().height(m.dp(150)).padding(horizontal = m.dp(95)), Arrangement.spacedBy(m.dp(20)), Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { Chip(Modifier, "‹  " + Words.of("Back"), onClick = onClose) }
-                Chip(Modifier.width(m.dp(480)), if (search.isEmpty()) Words.of("Search") else "$search  ✕", faint = search.isEmpty()) {
+                Chip(Modifier.width(m.dp(if (store == StoreId.STEAM) 380 else 480)), if (search.isEmpty()) Words.of("Search") else "$search  ✕", faint = search.isEmpty()) {
                     if (search.isEmpty()) searching = true else search = ""
                 }
-                if (store == StoreId.STEAM) Chip(Modifier.widthIn(max = m.dp(280)), "⇄  " + (Shelf.accounts[store] ?: ""), onClick = { steamSwitcher = true })
+                if (store == StoreId.STEAM) Chip(Modifier, "⇅  " + Words.of(if (byRating) "Rating" else "A–Z"), onClick = { byRating = !byRating; SteamRatings.byRating = byRating; shown = null })
+                if (store == StoreId.STEAM) Chip(Modifier.widthIn(max = m.dp(240)), "⇄  " + (Shelf.accounts[store] ?: ""), onClick = { steamSwitcher = true })
                 Row(Modifier.weight(1f), Arrangement.spacedBy(m.dp(20), Alignment.End), Alignment.CenterVertically) {
                     Text("${store.short} · ${games.size}", color = Color.White, maxLines = 1, fontSize = m.sp(28), style = MaterialTheme.typography.titleMedium)
                     Chip(Modifier, Words.of("Options"), onClick = { managing = true })
@@ -92,7 +117,14 @@ internal fun XmbStoreGrid(store: StoreId, library: List<GameEntry>, covered: Boo
                 contentPadding = PaddingValues(start = m.dp(95), end = m.dp(95), top = m.dp(14), bottom = m.dp(30)),
                 horizontalArrangement = Arrangement.spacedBy(m.dp(23)), verticalArrangement = Arrangement.spacedBy(m.dp(23)),
             ) {
-                items(games, key = { it.id }) { g ->
+                for ((heading, those) in groups) {
+                if (byRating) item(key = "heading ${heading ?: "none"}", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        (heading?.let { Words.of(it) } ?: Words.of("Not enough reviews")).uppercase() + "  ·  " + those.size, Modifier.padding(top = m.dp(8)), color = Color.White,
+                        fontSize = m.sp(26), maxLines = 1, style = MaterialTheme.typography.titleMedium.copy(letterSpacing = m.sp(1.5)),
+                    )
+                }
+                items(those, key = { it.id }) { g ->
                     val chosen = g.id == front?.id
                     val shape = RoundedCornerShape(m.dp(4))
                     LaunchedEffect(g.id) { if (!g.cover.isFile) { delay(150); withContext(Shelf.few) { Shelf.fetch(g, false) } } }
@@ -107,12 +139,22 @@ internal fun XmbStoreGrid(store: StoreId, library: List<GameEntry>, covered: Boo
                             Words.of("Installed"), Modifier.align(Alignment.TopStart).padding(m.dp(10)).background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(m.dp(8))).padding(horizontal = m.dp(12), vertical = m.dp(4)),
                             color = Color.White, fontSize = m.sp(18), maxLines = 1, style = MaterialTheme.typography.labelMedium,
                         )
+                        // The score itself, only where the order goes by it.
+                        if (byRating) rating(g)?.takeIf { it.percent >= 0 }?.let { r ->
+                            val word = (SteamRatings.group(r) ?: r.label.takeIf { it in SteamRatings.LABELS })?.let { Words.of(it) + " · " }.orEmpty()
+                            Text(
+                                "$word${r.percent}%", Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = m.dp(8), vertical = m.dp(6)),
+                                color = if (r.percent >= 70) Color(0xFF6FD673) else if (r.percent >= 40) Color(0xFFFFC107) else Color(0xFFFF6B60),
+                                fontSize = m.sp(19), lineHeight = m.sp(22), maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
                     }
+                }
                 }
             }
             // The chosen game's name stands below the grid.
             Box(Modifier.fillMaxWidth().height(m.dp(90)).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))).padding(horizontal = m.dp(95)), contentAlignment = Alignment.CenterStart) {
-                if (front != null) Text(front.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = m.sp(32), style = MaterialTheme.typography.titleLarge)
+                if (front != null) Text(front.name + if (toGo > 0) "     " + Words.of("Loading Steam ratings… {} to go", "$toGo") else "", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = m.sp(32), style = MaterialTheme.typography.titleLarge)
             }
         }
     }

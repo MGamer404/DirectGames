@@ -1163,5 +1163,17 @@
 "Another app installed this game. Uninstalling deletes its files, so that app loses it too.": "",
 "Library {}": "",
 "Install here": "",
-"Not there now": ""
+"Not there now": "",
+"A–Z": "",
+"Not enough reviews": "",
+"Loading Steam ratings… {} to go": "",
+"Overwhelmingly Positive": "",
+"Very Positive": "",
+"Positive": "",
+"Mostly Positive": "",
+"Mixed": "",
+"Mostly Negative": "",
+"Negative": "",
+"Very Negative": "",
+"Overwhelmingly Negative": ""
 }
