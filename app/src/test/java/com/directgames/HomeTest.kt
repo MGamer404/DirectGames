@@ -379,6 +379,10 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onAllNodes(isRoot()).onLast().performTouchInput { click(Offset(5f, 5f)) }; rule.waitForIdle()
             rule.onAllNodes(isRoot()).onLast().performTouchInput { swipe(Offset(5f, 5f), Offset(5f, height - 5f), 300) }; rule.waitForIdle()
             rule.onNodeWithText("Pick one game's .exe file").assertExists()
+            // Another app comes in front and goes again, as when Steam is asked to approve a sign-in.
+            scene.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); rule.waitForIdle()
+            scene.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); rule.waitForIdle()
+            rule.onNodeWithText("Pick one game's .exe file").assertExists()
             rule.onNodeWithText("Cancel").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Pick one game's .exe file").assertDoesNotExist()
             // A text box brings the XMB keyboard; its keys type into it.
