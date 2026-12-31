@@ -202,7 +202,7 @@ private fun Back(modifier: Modifier, onClick: () -> Unit) {
 @Composable
 private fun Headline(game: GameEntry, height: Dp, least: Dp) {
     Shelf.pictures
-    if (Settings.art != "off" && game.logo.isFile) Title(game, true, height, "")
+    if (Settings.art != "off" && !Xmb.on && game.logo.isFile) Title(game, true, height, "")
     else Box(Modifier.heightIn(min = least), contentAlignment = Alignment.BottomStart) { Name(game.name, color = Color.White, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineLarge) }
 }
 

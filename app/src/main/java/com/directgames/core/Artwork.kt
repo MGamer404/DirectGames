@@ -16,7 +16,8 @@ import java.net.URL
 import java.net.URLEncoder
 
 /** The pictures a game can have. */
-enum class Slot(val title: String) { COVER("Cover"), BACKGROUND("Background"), LOGO("Logo") }
+/** [WIDE] is the landscape cover, as Steam shows a game in its list. */
+enum class Slot(val title: String) { COVER("Cover"), WIDE("Wide cover"), BACKGROUND("Background"), LOGO("Logo") }
 
 /** Finds games by name and their pictures, at Steam and at SteamGridDB. */
 object Artwork {
@@ -132,13 +133,14 @@ object Artwork {
         fun grid(what: String, query: String) = m.grid?.let { grid(it, what, query) }.orEmpty()
         return when (slot) {
             Slot.COVER -> at("library_capsule_2x", "library_capsule") + grid("grids", "&dimensions=600x900,660x930") + at("hero_capsule_2x", "hero_capsule")
+            Slot.WIDE -> at("header_2x", "header") + grid("grids", "&dimensions=920x430,460x215") + at("main_capsule_2x", "main_capsule")
             // The blurred style is made for menus, not for looking at.
             Slot.BACKGROUND -> at("library_hero_2x", "library_hero") + grid("heroes", "&dimensions=3840x1240&styles=alternate,material") + grid("heroes", "&styles=alternate,material") + at("page_background", "main_capsule_2x", "header_2x", "header")
             Slot.LOGO -> m.steam?.takeIf { steam.isNotEmpty() }?.let { listOf(Picture("${FILES}steam/apps/$it/logo.png", "${FILES}steam/apps/$it/logo.png", "Steam")) }.orEmpty() + grid("logos", "&styles=official,white,custom")
         }.distinctBy { it.url }
     }
 
-    fun file(game: GameEntry, slot: Slot) = when (slot) { Slot.COVER -> game.cover; Slot.BACKGROUND -> game.art; Slot.LOGO -> game.logo }
+    fun file(game: GameEntry, slot: Slot) = when (slot) { Slot.COVER -> game.cover; Slot.WIDE -> game.capsule; Slot.BACKGROUND -> game.art; Slot.LOGO -> game.logo }
 
     private fun isPicture(f: File): Boolean = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(f.path, it) }.outWidth > 0
 

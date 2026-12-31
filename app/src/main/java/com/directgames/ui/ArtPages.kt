@@ -56,7 +56,7 @@ fun ArtChooser(start: GameEntry, slot: Slot, onClose: () -> Unit, onChange: (Gam
     Sheet(slot.title, onClose, scroll = false) {
         problem?.let { Note(it) }
         if (busy) { Wait(); return@Sheet }
-        val shape = when (slot) { Slot.COVER -> 2f / 3f; Slot.BACKGROUND -> 2.4f; Slot.LOGO -> 1.8f }
+        val shape = when (slot) { Slot.COVER -> 2f / 3f; Slot.WIDE -> 460f / 215f; Slot.BACKGROUND -> 2.4f; Slot.LOGO -> 1.8f }
         LazyVerticalGrid(GridCells.Adaptive(if (slot == Slot.COVER) 104.dp else 190.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

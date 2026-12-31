@@ -99,7 +99,7 @@ fun Scene(game: GameEntry?, wide: Boolean, play: Boolean, layout: GameLayout = G
     if (layout == GameLayout.WALL || layout == GameLayout.SHOWCASE) { Backdrop(file ?: g.picture()); return }
     // How much of the page the picture has when the phone is upright.
     val part = when (layout) { GameLayout.ROWS -> 0.46f; GameLayout.LIST -> 0.42f; else -> 0.56f }
-    if (file == null) { Backdrop(g.picture()); if (Settings.previews && play) Preview(g, Modifier.fillMaxWidth().fillMaxHeight(if (wide) 1f else part)); return }
+    if (file == null) { Backdrop(g.picture()); if (Settings.previews && play && !Xmb.on) Preview(g, Modifier.fillMaxWidth().fillMaxHeight(if (wide) 1f else part)); return }
     Sway.Run(deep)
     Box(Modifier.fillMaxSize().background(Night).clipToBounds()) {
         if (!wide) Backdrop(file)
@@ -114,7 +114,7 @@ fun Scene(game: GameEntry?, wide: Boolean, play: Boolean, layout: GameLayout = G
             Crossfade(picture, animationSpec = if (moving()) tween(450) else snap(), label = "scene") { p ->
                 if (p != null) Image(p, null, Modifier.fillMaxSize().floating(deep, -16f, 1.6f, 1.12f), contentScale = ContentScale.Crop)
             }
-            if (Settings.previews && play) Preview(g, Modifier.fillMaxSize())
+            if (Settings.previews && play && !Xmb.on) Preview(g, Modifier.fillMaxSize())
         }
         if (wide) {
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Night.copy(alpha = 0.72f), 0.55f to Night.copy(alpha = 0.12f), 1f to Night.copy(alpha = 0.2f))))
