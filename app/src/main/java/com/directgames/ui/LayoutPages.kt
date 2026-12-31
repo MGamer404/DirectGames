@@ -49,14 +49,17 @@ import kotlin.math.roundToInt
 
 /** Everything about playing by touch and with a controller; in a [game] its layout may be its own. [version] redraws what is no state. [keys]: a controller's buttons can be keys there. */
 @Composable
-fun ControlLines(how: Handling, layout: String?, game: Boolean, version: Int, changed: () -> Unit, redraw: () -> Unit, onEdit: () -> Unit, onMeasure: (() -> Unit)? = null, keys: Boolean = true, onPick: (String?) -> Unit) = version.let {
+fun ControlLines(how: Handling, layout: String?, game: Boolean, version: Int, changed: () -> Unit, redraw: () -> Unit, onEdit: () -> Unit, onMeasure: (() -> Unit)? = null, keys: Boolean = true, /** Under headings, as in Settings. */ grouped: Boolean = false, onPick: (String?) -> Unit) = version.let {
+    @Composable fun part(title: String, lines: @Composable () -> Unit) = if (grouped) Group(title, lines) else lines()
+    part("Screen controls") {
     ShownPick(how, changed)
     LayoutLines(layout, game, onEdit) { onPick(it); changed() }
     LooksPicks(how, changed, redraw)
     Pick("Touch", listOf(Option("Direct", false), Option("Touchpad", true)), how.touchpad) { how.touchpad = it; changed() }
     Line("Keyboard in text boxes", onOff(how.autoKeyboard)) { how.autoKeyboard = !how.autoKeyboard; changed() }
     Pick("Pointer speed", percents(60, 90, 120, 160, 200), how.pointerSpeed) { how.pointerSpeed = it; changed() }
-    RealPadLines(how, true, changed, onMeasure, keys)
+    }
+    part("Controller") { RealPadLines(how, true, changed, onMeasure, keys) }
 }
 
 @Composable

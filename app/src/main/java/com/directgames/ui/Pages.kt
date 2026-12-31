@@ -62,7 +62,7 @@ private fun ComponentLines(activity: MainActivity, files: (() -> Unit) -> Unit) 
     var addType by remember { mutableStateOf<PartType?>(null) }
     var mali by remember { mutableStateOf(false) }
     var card by remember { mutableStateOf(false) }
-    version.let { for (t in PartType.entries - PartType.BOX64) if (t == PartType.FEX) Line(TRANSLATOR, Translation(null).says) { open = t } else Line(t.title, Settings.part(t) ?: RECOMMENDED) { open = t }; if (Mali.here) Line("Mali", maliSays(null)) { mali = true }; Line("Graphics card games see", cardSays(Settings.card)) { card = true } }
+    Group("Components") { version.let { for (t in PartType.entries - PartType.BOX64) if (t == PartType.FEX) Line(TRANSLATOR, Translation(null).says) { open = t } else Line(t.title, Settings.part(t) ?: RECOMMENDED) { open = t }; if (Mali.here) Line("Mali", maliSays(null)) { mali = true }; Line("Graphics card games see", cardSays(Settings.card)) { card = true } } }
     if (card) CardSheet(Settings.card, false, { card = false }) { Settings.card = it.orEmpty(); version++ }
     if (mali) MaliSheet(null, { mali = false }) { version++ }
     Row(Modifier.padding(top = 8.dp)) { PillButton("Add component", main = true) { files { adding = true } } }
@@ -372,7 +372,7 @@ fun SettingsPage(activity: MainActivity, files: (() -> Unit) -> Unit) {
         run {
             version.let {
                 when (tab) {
-                    0 -> {
+                    0 -> Group("Appearance") {
                         Pick("Theme", listOf(Option("XMB", true), Option("DirectGames", false)), Settings.xmb) { Settings.xmb = it; activity.look(); version++ }
                         if (!Settings.xmb) Pick("Orientation", listOf(Option("Auto", "auto"), Option("Landscape", "landscape"), Option("Portrait", "portrait")), Settings.orientation) { Settings.orientation = it; activity.turn(); version++ }
                         if (!Settings.xmb) Line("Layout", remember(version) { val (a, b) = Settings.gameLayout(true) to Settings.gameLayout(false); if (a == b) Words.of(a.title) else Words.of(a.title) + "  ·  " + Words.of(b.title) }) { open = "layout" }
@@ -385,24 +385,31 @@ fun SettingsPage(activity: MainActivity, files: (() -> Unit) -> Unit) {
                         if (!Settings.xmb) Line("Language", languageName()) { open = "language" }
                     }
                     1 -> {
+                        Group("Display") {
                         Pick("Game orientation", TURNS, Settings.gameTurn) { Settings.gameTurn = it; version++ }
                         if (remember { SecondScreen.any(activity) } || Settings.second != SecondScreen.AUTO) Pick("Second screen", SECONDS, Settings.second) { Settings.second = it; version++ }
                         SizePick(Settings.size, Runner.usual(), { open = "size" }) { Settings.size = it; version++ }
                         LimitPick(Settings.limit, null, Look(), 0, remember { rates(activity) }) { Settings.limit = it ?: 0; version++ }
                         if (remember { Hdr.possible(activity) }) Line("HDR", onOff(Settings.hdr)) { Settings.hdr = !Settings.hdr; version++ }
                         Pick("HUD", Hud.sizes.map { Option(Hud.name(it), it) }, Settings.hud) { Settings.hud = it; version++ }
+                        }
+                        Group("Performance") {
                         Pick("Sync", listOf(recommended(Sync.ESYNC.title)) + syncs, Settings.sync) { Settings.sync = it; version++ }
                         Line("Processor cores", coresSay(Settings.cores)) { open = "cores" }
                         Line("Environment variables", Runner.variables(Settings.variables).size.let { if (it == 0) "None" else "$it" }) { open = "variables" }
+                        }
+                        Group("Saves") {
                         Line("Back up saves after playing", onOff(Settings.autoBackup)) { Settings.autoBackup = !Settings.autoBackup; version++ }
+                        }
                     }
                     2 -> {
                         // The editor may have been at work meanwhile.
                         val visits by activity.visits
-                        ControlLines(Handling.app, Settings.layout, false, version + visits, { version++ }, {}, { files { com.directgames.play.EditorActivity.open(activity, null) } }) { Settings.layout = it }
+                        ControlLines(Handling.app, Settings.layout, false, version + visits, { version++ }, {}, { files { com.directgames.play.EditorActivity.open(activity, null) } }, grouped = true) { Settings.layout = it }
                     }
                     3 -> ComponentLines(activity, files)
                     else -> {
+                        Group("Device") {
                         Line("Storage", looked(version) { Words.of("{} free", Words.of(size(Downloads.free(android.os.Environment.getExternalStorageDirectory())))) }) { open = "storage" }
                         Line("Device info") { open = "device" }
                         Fold("Logs", onOff(Settings.logs)) {
@@ -412,14 +419,17 @@ fun SettingsPage(activity: MainActivity, files: (() -> Unit) -> Unit) {
                             Line("Share logs") { files { open = "logs" } }
                             Text("DirectGames ${activity.packageManager.getPackageInfo(activity.packageName, 0).versionName}  ·  ${Phone.current.shortName}", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
+                        }
                         var asks by remember { mutableStateOf(false) }
                         val scope = rememberCoroutineScope()
+                        Group("About") {
                         Line("Check for updates", if (asks) "…" else activity.packageManager.getPackageInfo(activity.packageName, 0).versionName) {
                             if (!asks) { asks = true; scope.launch {
                                 val r = withContext(Dispatchers.IO) { runCatching { Updates.look(activity) } }
                                 asks = false
                                 if (r.getOrNull() == true) open = "update" else Toast.makeText(activity, if (r.isSuccess) "DirectGames is up to date" else "Updates cannot be checked right now", Toast.LENGTH_LONG).show()
                             } }
+                        }
                         }
                     }
                 }
