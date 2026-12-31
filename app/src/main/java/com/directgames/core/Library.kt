@@ -83,6 +83,8 @@ data class GameEntry(
     val folder get() = File(Paths.games, id)
     val cover get() = File(Paths.covers, "$id.jpg")
     val art get() = File(Paths.covers, "$id-wide.jpg")
+    /** The landscape cover; [art] is the background. */
+    val capsule get() = File(Paths.covers, "$id-capsule.jpg")
     val logo get() = File(Paths.covers, "$id-logo.png")
     val icon get() = File(Paths.covers, "$id.png")
 
@@ -243,7 +245,7 @@ object Library {
         if (Move.moves(game.id)) throw java.io.IOException("The game is being moved")
         if (deleteSaves) Saves.forget(game) else Saves.keep(game)
         alone { save(load().filter { it.id != game.id }) }
-        listOf(game.cover, game.art, game.logo, game.icon).forEach { it.delete() }
+        listOf(game.cover, game.capsule, game.art, game.logo, game.icon).forEach { it.delete() }
         runCatching { Logs.remove(game); Details.forget(game) }
         clear(game.folder)
     }

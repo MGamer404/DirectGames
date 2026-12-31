@@ -548,7 +548,7 @@ private fun Picture(g: Games, game: GameEntry, modifier: Modifier, upright: Bool
     Box(if (named) modifier.semantics { contentDescription = game.name } else modifier, contentAlignment = Alignment.Center) {
         Crossfade(picture, animationSpec = if (moving()) tween(300) else snap(), label = "picture") { p -> if (p != null) Image(p, null, Modifier.fillMaxSize(), alignment = if (art == null && !upright) BiasAlignment(0f, -0.5f) else Alignment.Center, contentScale = ContentScale.Crop) }
         if (picture == null) Name(game.name, Modifier.padding(14.dp), textAlign = TextAlign.Center, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        if (trailer && g.plays && Settings.previews && game.id == g.front?.id) Preview(game, Modifier.fillMaxSize())
+        if (trailer && g.plays && Settings.previews && !Xmb.on && game.id == g.front?.id) Preview(game, Modifier.fillMaxSize())
     }
 }
 
