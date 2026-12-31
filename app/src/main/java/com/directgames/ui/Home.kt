@@ -177,10 +177,6 @@ fun Home(activity: MainActivity) {
     LaunchedEffect(page) { if (page != 0) opened = false }
     var below by rememberSaveable { mutableIntStateOf(XMB_PULL[0]) }
     LaunchedEffect(page) { if (page in XMB_PULL) below = page }
-    // A page below Home rises into its place.
-    val rise = remember { androidx.compose.animation.core.Animatable(0f) }
-    val animate = moving()
-    LaunchedEffect(Xmb.on && page in XMB_PULL) { if (Xmb.on && page in XMB_PULL && animate) { rise.snapTo(1f); rise.animateTo(0f, androidx.compose.animation.core.tween(220)) } else rise.snapTo(0f) }
     // The game whose page is open.
     var details by remember { mutableStateOf<String?>(null) }
     // A game's page says whether there is a port of it, from what was read before: nobody loads lists he has never asked for.
@@ -235,14 +231,24 @@ fun Home(activity: MainActivity) {
             val wide = maxWidth > maxHeight
             val layout = remember(looks, wide, page) { Settings.gameLayout(wide) }
             val plays = !adding && options == null && details == null && installing == null && !loading && starting == null && guarded == null && !layouts
-            if (page == 0) { if (Xmb.on) XmbHomeBackdrop(front, opened) else Scene(front, wide, plays, layout) } else if (page == RETRO) RetroScene(retro, retros, wide) else Backdrop(null)
+            // Under the XMB look Home and the pages below it slide as one sheet. By the chosen theme, not by Xmb.on, which
+            // goes off while the app is left: what is laid out must stay the same then.
+            val sheet = Settings.xmb && (page == 0 || page in XMB_PULL)
+            val slide = rememberXmbSlide(page)
+            val atHome by remember(slide) { derivedStateOf { slide.at < 1f } }
+            val atPage by remember(slide) { derivedStateOf { slide.at > 0f } }
+            if (sheet) {
+                if (page != 0 || atPage) { if ((if (page in XMB_PULL) page else below) == RETRO) RetroScene(retro, retros, wide) else Backdrop(null) }
+                // Home's picture leaves with it.
+                if (page == 0 || atHome) Box(Modifier.graphicsLayer { translationY = -slide.at * size.height }) { XmbHomeBackdrop(front, opened) }
+            } else if (page == 0) Scene(front, wide, plays, layout) else if (page == RETRO) RetroScene(retro, retros, wide) else Backdrop(null)
             // Sideways there is room for the tabs and the stores in one line.
             val beside = !Xmb.on && wide && maxWidth >= 880.dp
             val chips = @Composable { modifier: Modifier ->
                 if (page == 0 && !Xmb.on) Filters(filters, filter, search, if (search.isEmpty() && filter == INSTALLED) own else list.size, kind, kinds.mapValues { it.value.size }, modifier, { kind = it; Settings.xbox = it; shown = null }, { filter(it) }, { connection = true }, { layouts = true }, { if (search.isEmpty()) searching = true else search = "" })
             }
             // The XMB places its bar and Home from the screen's own edges; its other pages keep clear of the camera.
-            Column(Modifier.fillMaxSize().then(if (Xmb.on) Modifier else Modifier.safeDrawingPadding()).pullHome(Xmb.on && page in XMB_PULL) { page = 0 }) {
+            Column(Modifier.fillMaxSize().then(if (Xmb.on) Modifier else Modifier.safeDrawingPadding()).slides(slide, sheet, page, below, opened) { page = it }) {
                 if (Xmb.on) XmbTopBar(page, { page = it }) {
                     UpdatePill(false, { updating = true }) { loading = true }
                     DownloadPill { loading = true }
@@ -258,10 +264,8 @@ fun Home(activity: MainActivity) {
                     }
                 }
                 if (!beside) chips(Modifier)
-                if (Xmb.on && page in XMB_PULL) XmbRail(page, below, Modifier.fillMaxWidth().padding(top = measure().dp(7))) { page = it }
-                Box(Modifier.weight(1f).fillMaxWidth().then(if (Xmb.on && page != 0) Modifier.safeDrawingPadding() else Modifier).graphicsLayer { translationY = rise.value * size.height * 0.35f; alpha = 1f - rise.value * 0.6f }) {
-                    when (page) {
-                        0 -> if (Xmb.on) XmbHome(shelf, front, search, opened, { opened = it }, below, { page = it }, HomeDoes(
+                val xmbHome: @Composable () -> Unit = {
+                    XmbHome(shelf, front, search, opened, { opened = it }, below, { page = it }, HomeDoes(
                             { shown = it.id }, { play(it) }, { details = it.id }, { if (it.retro != null) retroOptions = com.directgames.retro.RetroHome.game(it) else { optionsAt = ""; options = it } },
                             { if (it.retro != null) retroArt = com.directgames.retro.RetroHome.game(it) else { optionsAt = "art"; options = it } },
                             // A retro game only leaves Home; nothing of it is deleted.
@@ -269,7 +273,11 @@ fun Home(activity: MainActivity) {
                                 if (it.retro != null) { com.directgames.retro.RetroHome.hide(it.id); taken++; Toast.makeText(activity, Words.of("Off Home until you play it again"), Toast.LENGTH_LONG).show() }
                                 else { optionsAt = "remove"; options = it }
                             }, { files { adding = true } }, { searching = true }, { search = "" },
-                        )) else key(filter, search, if (filter == StoreId.XBOX.name) kind else "", layout) {
+                        )) { slide.at }
+                }
+                val content: @Composable (Int) -> Unit = { p ->
+                    when (p) {
+                        0 -> key(filter, search, if (filter == StoreId.XBOX.name) kind else "", layout) {
                             val g = Games(list, own, front, wide, clouds, filter == ALL && search.isEmpty(), if (games.isEmpty() && filters.size == 1) "Add your first game" else "No games found", plays,
                                 { shown = it.id }, { files { adding = true } }, { play(it) }, { details = it.id }, { if (it.here) { optionsAt = ""; options = it } })
                             GamesPage(g, layout, remember(looks) { Settings.letters(layout) }, activity.turn.intValue, back)
@@ -282,6 +290,10 @@ fun Home(activity: MainActivity) {
                         4 -> SavesPage(activity, games.filter { it.app == null }, { files(it) }) { reload() }
                         5 -> SettingsPage(activity) { files(it) }
                     }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (sheet) XmbSheet(slide, page, below, opened, { page = it }, xmbHome) { p -> Box(Modifier.fillMaxSize().safeDrawingPadding()) { content(p) } }
+                    else Box(Modifier.fillMaxSize().then(if (Settings.xmb) Modifier.safeDrawingPadding() else Modifier)) { content(page) }
                 }
                 if (!wide && !Xmb.on) TabRow(pages, page, Modifier.padding(12.dp)) { page = it }
             }
