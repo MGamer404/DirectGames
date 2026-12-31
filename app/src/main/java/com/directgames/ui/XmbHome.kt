@@ -108,12 +108,13 @@ internal fun XmbHome(games: List<GameEntry>, front: GameEntry?, search: String, 
             }
         },
     ) {
-        val tall = maxHeight
+        val m = measure()
         val across = maxWidth
-        val cover = tall * 0.36f
-        val edge = across * 0.048f
-        val under = 44.dp
-        val floor by animateDpAsState(if (open) tall * 0.47f else tall * 0.20f - under, if (moving()) tween(300) else snap(), label = "floor")
+        val cover = m.dp(290)
+        val edge = m.dp(95)
+        val under = m.dp(64)
+        // The covers end 144 pixels above the screen's lower edge, and 332 when their options are below them.
+        val floor by animateDpAsState((if (open) m.dp(332) else m.dp(144)) - under, if (moving()) tween(300) else snap(), label = "floor")
         val lift by animateFloatAsState(if (open) 1f else 0f, if (moving()) tween(300) else snap(), label = "lift")
         val list = rememberLazyListState()
         val card = remember { FocusRequester() }
@@ -135,11 +136,11 @@ internal fun XmbHome(games: List<GameEntry>, front: GameEntry?, search: String, 
         } else LazyRow(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = floor), list,
             PaddingValues(start = edge, end = if (open) across - edge else edge),
-            horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom, userScrollEnabled = !open,
+            horizontalArrangement = Arrangement.spacedBy(m.dp(10)), verticalAlignment = Alignment.Bottom, userScrollEnabled = !open,
         ) {
             itemsIndexed(games, key = { _, g -> g.id }) { i, g ->
                 val chosen = g.id == front?.id
-                val size by animateFloatAsState(if (!chosen) 1f else if (open) 1.14f else 1.06f, if (moving()) tween(160) else snap(), label = "size")
+                val size by animateFloatAsState(if (!chosen) 1f else if (open) 1.13f else 1.06f, if (moving()) tween(160) else snap(), label = "size")
                 val wide = i == 0
                 val width = cover * (if (wide) 460f / 215f else 2f / 3f) * size
                 Column(Modifier.width(width)) {
@@ -155,9 +156,9 @@ internal fun XmbHome(games: List<GameEntry>, front: GameEntry?, search: String, 
                         if (!chosen && lift > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f * lift)))
                     }
                     Box(Modifier.height(under)) {
-                        if (chosen && !open) Column(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).padding(start = 8.dp, top = 4.dp)) {
-                            Text(g.name, color = Color.White, maxLines = 1, style = MaterialTheme.typography.titleMedium.copy(shadow = OVER_ART))
-                            Text(played(g), color = Color.White.copy(alpha = 0.9f), maxLines = 1, style = MaterialTheme.typography.labelMedium.copy(shadow = OVER_ART))
+                        if (chosen && !open) Column(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).padding(start = m.dp(20), top = m.dp(5))) {
+                            Text(g.name, color = Color.White, maxLines = 1, fontSize = m.sp(27), lineHeight = m.sp(30), style = MaterialTheme.typography.titleMedium.copy(shadow = OVER_ART))
+                            Text(played(g), color = Color.White.copy(alpha = 0.9f), maxLines = 1, fontSize = m.sp(18), lineHeight = m.sp(22), style = MaterialTheme.typography.labelMedium.copy(shadow = OVER_ART))
                         }
                     }
                 }
@@ -165,9 +166,9 @@ internal fun XmbHome(games: List<GameEntry>, front: GameEntry?, search: String, 
         }
 
         val g = front
-        if (open && g != null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(tall * 0.45f).padding(start = edge), Arrangement.spacedBy(24.dp)) {
-            Column(Modifier.width(240.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(2.dp)) {
-                HomeLine(R.drawable.play, g.main, first) { does.play(g) }
+        if (open && g != null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(m.dp(299)).padding(start = edge)) {
+            Column(Modifier.width(m.dp(432)).verticalScroll(rememberScrollState()), Arrangement.spacedBy(m.dp(8))) {
+                HomeLine(R.drawable.play, g.main, first, under = played(g)) { does.play(g) }
                 HomeLine(R.drawable.pencil, "Details") { does.details(g) }
                 if (g.here) {
                     HomeLine(R.drawable.cog, "Options") { does.options(g) }
@@ -175,17 +176,17 @@ internal fun XmbHome(games: List<GameEntry>, front: GameEntry?, search: String, 
                     HomeLine(R.drawable.bin, if (remember(g.id) { Downloads.ours(g) != null }) "Uninstall" else "Remove", warn = true) { does.remove(g) }
                 }
             }
-            Column(Modifier.padding(top = 4.dp), Arrangement.spacedBy(10.dp)) {
+            Column(Modifier, Arrangement.spacedBy(m.dp(14))) {
                 val kind = g.origin?.store?.short ?: if (g.app != null) "Android" else "Windows"
-                Text(kind.uppercase(), Modifier.background(if (g.app != null && g.origin == null) Color(0xFF34D399) else Color.White.copy(alpha = 0.16f), RoundedCornerShape(5.dp)).padding(horizontal = 9.dp, vertical = 3.dp),
-                    color = if (g.app != null && g.origin == null) Color(0xFF07240F) else Color.White, style = MaterialTheme.typography.labelLarge)
-                Text(played(g), color = Color.White, style = MaterialTheme.typography.bodyLarge.copy(shadow = OVER_ART))
+                Text(kind.uppercase(), Modifier.background(if (g.app != null && g.origin == null) Color(0xFF34D399) else Color.White.copy(alpha = 0.16f), RoundedCornerShape(m.dp(8))).padding(horizontal = m.dp(14), vertical = m.dp(5)),
+                    color = if (g.app != null && g.origin == null) Color(0xFF07240F) else Color.White, fontSize = m.sp(22), style = MaterialTheme.typography.labelLarge)
+                Text(played(g), color = Color.White, fontSize = m.sp(25), style = MaterialTheme.typography.bodyLarge.copy(shadow = OVER_ART))
             }
         }
 
-        if (!open) XmbRail(null, below, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), onBelow)
+        if (!open) XmbRail(null, below, Modifier.align(Alignment.BottomCenter).padding(bottom = m.dp(41)), onBelow)
 
-        Row(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 10.dp), Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.align(Alignment.BottomEnd).padding(end = m.dp(78), bottom = m.dp(15)), Arrangement.spacedBy(m.dp(22))) {
             if (open) Hint("B", "Back") { onOpen(false) }
             else {
                 if (search.isNotEmpty()) Hint("B", search) { does.noSearch() }
@@ -220,27 +221,34 @@ private fun BoxScope.HomeCard(g: GameEntry, wide: Boolean) {
 
 /** One of a game's options: its picture in a box that is ringed while the controller is on it, and its name. */
 @Composable
-private fun HomeLine(picture: Int, name: String, focus: FocusRequester? = null, warn: Boolean = false, onClick: () -> Unit) {
+private fun HomeLine(picture: Int, name: String, focus: FocusRequester? = null, warn: Boolean = false, under: String? = null, onClick: () -> Unit) {
+    val m = measure()
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val ink = (if (warn) Color(0xFFFF8A8A) else Color.White).copy(alpha = if (focused) 1f else 0.7f)
     Row(
-        Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).clickable(source, null, onClick = onClick).heightIn(min = 36.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).clickable(source, null, onClick = onClick).heightIn(min = m.dp(80)),
+        Arrangement.spacedBy(m.dp(23)), Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(34.dp).then(if (focused) Modifier.marked(RoundedCornerShape(10.dp)) else Modifier), contentAlignment = Alignment.Center) {
-            Image(painterResource(picture), null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(ink))
+        Box(Modifier.size(m.dp(62)).then(if (focused) Modifier.marked(RoundedCornerShape(m.dp(16))) else Modifier), contentAlignment = Alignment.Center) {
+            Image(painterResource(picture), null, Modifier.size(m.dp(30)), colorFilter = ColorFilter.tint(ink))
         }
-        Text(name, color = ink, maxLines = 1, style = if (focused) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
+        Column {
+            Text(name, color = ink, maxLines = 1, fontSize = m.sp(if (focused) 32 else 28), style = if (focused) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
+            if (under != null) Text(under, color = Color.White.copy(alpha = 0.6f), maxLines = 1, fontSize = m.sp(22), style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 
 /** A controller's button and what it does; a finger can press it, too. */
 @Composable
-private fun Hint(key: String, does: String, onClick: () -> Unit) = Row(
-    Modifier.focusProperties { canFocus = false }.clip(RoundedCornerShape(50)).clickable(onClick = onClick).padding(4.dp),
-    Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
-) {
-    Box(Modifier.size(24.dp).border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) { Text(key, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelMedium) }
-    Text(does, color = Color.White.copy(alpha = 0.85f), maxLines = 1, style = MaterialTheme.typography.labelLarge)
+private fun Hint(key: String, does: String, onClick: () -> Unit) {
+    val m = measure()
+    Row(
+        Modifier.focusProperties { canFocus = false }.clip(RoundedCornerShape(50)).clickable(onClick = onClick),
+        Arrangement.spacedBy(m.dp(9)), Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(m.dp(43)).border(m.dp(3), Color.White.copy(alpha = 0.55f), CircleShape), contentAlignment = Alignment.Center) { Text(key, color = Color.White.copy(alpha = 0.85f), fontSize = m.sp(22), style = MaterialTheme.typography.labelMedium) }
+        Text(does, color = Color.White.copy(alpha = 0.85f), maxLines = 1, fontSize = m.sp(23), style = MaterialTheme.typography.labelLarge)
+    }
 }

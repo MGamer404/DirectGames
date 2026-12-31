@@ -1,5 +1,6 @@
 package com.directgames.ui
 
+import androidx.compose.ui.text.font.FontWeight
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -43,29 +44,30 @@ private val MARKS = listOf("Home" to R.drawable.home, "Stores" to R.drawable.bag
 /** The XMB's bar over every page: a small picture for each, the chosen one with its name and a line below; [status] stands at the far end. */
 @Composable
 internal fun XmbTopBar(now: Int, onPick: (Int) -> Unit, status: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (showsKeys()) KeySign("L1")
+    val m = measure()
+    Row(Modifier.fillMaxWidth().padding(start = m.dp(135), end = m.dp(85), top = m.dp(11)), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(m.dp(17)), verticalAlignment = Alignment.CenterVertically) {
+            XmbKey("L1")
             for (i in XMB_BAR) {
                 val (name, picture) = MARKS[i]
                 // The pages below Home are part of it.
                 val on = i == now || i == 0 && now in XMB_PULL
                 val ink = Color.White.copy(alpha = if (on) 1f else 0.55f)
                 Column(
-                    Modifier.choice(RoundedCornerShape(12.dp), wait = true) { onPick(i) }.semantics { contentDescription = name }.heightIn(min = 44.dp).padding(horizontal = 10.dp).width(IntrinsicSize.Max),
+                    Modifier.choice(RoundedCornerShape(12.dp), wait = true) { onPick(i) }.semantics { contentDescription = name }.height(m.dp(62)).padding(horizontal = m.dp(10)).width(IntrinsicSize.Max),
                     Arrangement.Center, Alignment.CenterHorizontally,
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Image(painterResource(picture), null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(ink))
-                        if (on) Text(Words.of(name), color = ink, maxLines = 1, style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(m.dp(10)), verticalAlignment = Alignment.CenterVertically) {
+                        Image(painterResource(picture), null, Modifier.size(m.dp(28)), colorFilter = ColorFilter.tint(ink))
+                        if (on) Text(Words.of(name), color = ink, maxLines = 1, fontSize = m.sp(28), style = MaterialTheme.typography.titleMedium)
                     }
-                    Spacer(Modifier.height(5.dp))
-                    Box(Modifier.fillMaxWidth().height(2.dp).background(if (on) Cyan else Color.Transparent))
+                    Spacer(Modifier.height(m.dp(6)))
+                    Box(Modifier.fillMaxWidth().height(m.dp(4)).background(if (on) Cyan else Color.Transparent))
                 }
             }
-            if (showsKeys()) KeySign("R1")
+            XmbKey("R1")
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(m.dp(18)), verticalAlignment = Alignment.CenterVertically) {
             status()
             Clock()
             Battery()
@@ -73,17 +75,27 @@ internal fun XmbTopBar(now: Int, onPick: (Int) -> Unit, status: @Composable RowS
     }
 }
 
+/** A controller's button by its name, in a box. */
+@Composable
+internal fun XmbKey(name: String) {
+    val m = measure()
+    Box(Modifier.size(m.dp(55), m.dp(50)).border(m.dp(3), Color.White.copy(alpha = 0.35f), RoundedCornerShape(m.dp(13))), contentAlignment = Alignment.Center) {
+        Text(name, color = Color.White.copy(alpha = 0.7f), maxLines = 1, fontWeight = FontWeight.ExtraBold, fontSize = m.sp(22))
+    }
+}
+
 /** Whether Steam is connected, as a dot and a word. */
 @Composable
 internal fun XmbOnline(state: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
+    val m = measure()
     val colour = when (state) { "online" -> Color(0xFF34D399); "game" -> Color(0xFF90BA3C); "connecting" -> Color(0xFFFFD04D); else -> Color(0xFF8A94A6) }
     Row(
-        Modifier.choice(shape, onClick = onClick).border(1.dp, colour.copy(alpha = 0.35f), shape).background(Color.White.copy(alpha = 0.06f), shape).heightIn(min = 34.dp).padding(horizontal = 12.dp),
-        Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
+        Modifier.choice(shape, onClick = onClick).border(m.dp(2), colour.copy(alpha = 0.35f), shape).background(Color.White.copy(alpha = 0.06f), shape).height(m.dp(60)).padding(horizontal = m.dp(20)),
+        Arrangement.spacedBy(m.dp(9)), Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).background(colour, CircleShape))
-        Text(Words.of(when (state) { "online" -> "Online"; "game" -> "In a game"; "connecting" -> "Connecting"; else -> "Offline" }), color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelLarge)
+        Box(Modifier.size(m.dp(13)).background(colour, CircleShape))
+        Text(Words.of(when (state) { "online" -> "Online"; "game" -> "In a game"; "connecting" -> "Connecting"; else -> "Offline" }), color = Color.White, maxLines = 1, fontSize = m.sp(22), style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -94,7 +106,7 @@ private fun Clock() {
     // It turns over with the minute.
     LaunchedEffect(Unit) { while (true) { now = Date(); delay(60_000 - System.currentTimeMillis() % 60_000) } }
     val form = remember { SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a", Locale.ENGLISH) }
-    Text(form.format(now), color = Color.White, maxLines = 1, style = MaterialTheme.typography.titleMedium)
+    Text(form.format(now), color = Color.White, maxLines = 1, fontSize = measure().sp(28), style = MaterialTheme.typography.titleMedium)
 }
 
 @Composable
@@ -113,14 +125,15 @@ private fun Battery() {
         onDispose { context.unregisterReceiver(heard) }
     }
     val part = level ?: return
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(20.dp, 11.dp)) {
+    val m = measure()
+    Row(horizontalArrangement = Arrangement.spacedBy(m.dp(8)), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(m.dp(30), m.dp(17))) {
             val edge = 1.5.dp.toPx()
             val body = size.width - 3.dp.toPx()
             drawRoundRect(Color.White.copy(alpha = 0.7f), Offset(edge / 2, edge / 2), Size(body - edge, size.height - edge), CornerRadius(2.dp.toPx()), style = Stroke(edge))
             drawRect(Color.White.copy(alpha = 0.7f), Offset(body, size.height * 0.3f), Size(2.dp.toPx(), size.height * 0.4f))
             drawRect(if (part <= 15) Color(0xFFFF8A8A) else Color.White, Offset(edge * 1.8f, edge * 1.8f), Size((body - edge * 3.6f) * part / 100f, size.height - edge * 3.6f))
         }
-        Text("$part%", color = Color.White.copy(alpha = 0.8f), maxLines = 1, style = MaterialTheme.typography.labelLarge)
+        Text("$part%", color = Color.White.copy(alpha = 0.8f), maxLines = 1, fontSize = m.sp(24), style = MaterialTheme.typography.labelLarge)
     }
 }

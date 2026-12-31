@@ -1,5 +1,6 @@
 package com.directgames.ui
 
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,21 +40,22 @@ private val NAMES = mapOf(1 to "Stores", DOWNLOADS to "Downloads", FRIENDS to "F
 /** The words of the pages below Home. [now] ringed: the page that is shown; null: they only peek out under the games. */
 @Composable
 internal fun XmbRail(now: Int?, last: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
-    Row(modifier, Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        if (now != null && showsKeys()) KeySign("L2")
+    val m = measure()
+    Row(modifier, Arrangement.spacedBy(m.dp(8), Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        if (now != null) XmbKey("L2")
         for (page in XMB_PULL) {
             val shape = RoundedCornerShape(50)
             val on = page == now
             Box(
                 Modifier.then(if (now == null) Modifier.focusProperties { canFocus = false }.clickable { onPick(page) } else Modifier.choice(shape, wait = true) { onPick(page) })
-                    .then(if (on) Modifier.border(2.dp, Color.White.copy(alpha = 0.85f), shape) else Modifier).heightIn(min = 32.dp).padding(horizontal = 14.dp),
+                    .then(if (on) Modifier.border(m.dp(3), Color.White.copy(alpha = 0.85f), shape) else Modifier).height(m.dp(66)).padding(horizontal = m.dp(21)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(Words.of(NAMES.getValue(page)).uppercase(), color = Color.White.copy(alpha = if (on || now == null && page == last) 1f else 0.8f), maxLines = 1,
-                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.sp))
+                    fontSize = m.sp(19), style = MaterialTheme.typography.labelLarge.copy(letterSpacing = m.sp(1.5)))
             }
         }
-        if (now != null && showsKeys()) KeySign("R2")
+        if (now != null) XmbKey("R2")
     }
 }
 
@@ -68,12 +70,13 @@ private val StoreId.shade get() = when (this) {
 internal fun XmbStoreTiles(onPick: (StoreId) -> Unit) {
     val first = remember { FocusRequester() }
     FocusFirst(first, Unit)
-    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 10.dp), contentAlignment = Alignment.TopCenter) {
-        val gap = 14.dp
-        val wide = min((maxWidth - gap * 3) / 4, 210.dp)
-        val high = min((maxHeight - gap - 10.dp) / 2, wide)
+    val m = measure()
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val gap = m.dp(23)
+        val wide = min((maxWidth - gap * 5) / 4, m.dp(326))
+        val high = wide
         // Room for the chosen tile to grow.
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 5.dp), Arrangement.spacedBy(gap), Alignment.CenterHorizontally) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(top = m.dp(18), bottom = gap), Arrangement.spacedBy(gap), Alignment.CenterHorizontally) {
             for (row in StoreId.entries.chunked(4)) Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 for (s in row) {
                     val account = Shelf.accounts[s]
@@ -91,9 +94,9 @@ internal fun XmbStoreTiles(onPick: (StoreId) -> Unit) {
                         Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
                     ) {
                         // Xbox's own green would vanish on its tile.
-                        Image(painterResource(s.picture), null, Modifier.size(min(high * 0.36f, 56.dp)), colorFilter = if (s == StoreId.XBOX) ColorFilter.tint(Color.White) else null)
-                        Text(s.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                        Text(says, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                        Image(painterResource(s.picture), null, Modifier.size(high * 0.4f), colorFilter = if (s == StoreId.XBOX) ColorFilter.tint(Color.White) else null)
+                        Text(s.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = m.sp(36), lineHeight = m.sp(46), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelLarge)
+                        Text(says, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = m.sp(29), lineHeight = m.sp(36), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

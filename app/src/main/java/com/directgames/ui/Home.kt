@@ -214,7 +214,8 @@ fun Home(activity: MainActivity) {
             val chips = @Composable { modifier: Modifier ->
                 if (page == 0 && !Xmb.on) Filters(filters, filter, search, if (search.isEmpty() && filter == INSTALLED) own else list.size, kind, kinds.mapValues { it.value.size }, modifier, { kind = it; Settings.xbox = it; shown = null }, { filter(it) }, { connection = true }, { layouts = true }, { if (search.isEmpty()) searching = true else search = "" })
             }
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            // The XMB places its bar and Home from the screen's own edges; its other pages keep clear of the camera.
+            Column(Modifier.fillMaxSize().then(if (Xmb.on) Modifier else Modifier.safeDrawingPadding())) {
                 if (Xmb.on) XmbTopBar(page, { page = it }) {
                     UpdatePill(false, { updating = true }) { loading = true }
                     DownloadPill { loading = true }
@@ -230,8 +231,8 @@ fun Home(activity: MainActivity) {
                     }
                 }
                 if (!beside) chips(Modifier)
-                if (Xmb.on && page in XMB_PULL) XmbRail(page, below, Modifier.fillMaxWidth().padding(top = 6.dp)) { page = it }
-                Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer { translationY = rise.value * size.height * 0.35f; alpha = 1f - rise.value * 0.6f }) {
+                if (Xmb.on && page in XMB_PULL) XmbRail(page, below, Modifier.fillMaxWidth().padding(top = measure().dp(7))) { page = it }
+                Box(Modifier.weight(1f).fillMaxWidth().then(if (Xmb.on && page != 0) Modifier.safeDrawingPadding() else Modifier).graphicsLayer { translationY = rise.value * size.height * 0.35f; alpha = 1f - rise.value * 0.6f }) {
                     when (page) {
                         0 -> if (Xmb.on) XmbHome(shelf, front, search, opened, { opened = it }, below, { page = it }, HomeDoes(
                             { shown = it.id }, { play(it) }, { details = it.id }, { optionsAt = ""; options = it },

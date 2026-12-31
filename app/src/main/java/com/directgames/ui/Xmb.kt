@@ -1,5 +1,12 @@
 package com.directgames.ui
 
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.Composable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.material3.Typography
@@ -46,6 +53,22 @@ internal object Xmb {
     /** True only while a page of the app itself is in front: what lies over a running game stays DirectGames'. */
     var on by mutableStateOf(false)
     val palette get() = if (on) CHARCOAL else OWN
+}
+
+/**
+ * The XMB look is measured by screenshots of Bannerlator on a OnePlus 15, 2000 x 917: [dp] and [sp] give what so many of
+ * their pixels are on this screen, whatever its size.
+ */
+internal class Measure(private val px: Float, private val density: Density) {
+    fun dp(n: Number): Dp = with(density) { (n.toFloat() * px).toDp() }
+    fun sp(n: Number): TextUnit = with(density) { (n.toFloat() * px).toSp() }
+}
+
+@Composable
+internal fun measure(): Measure {
+    val size = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    return remember(size, density) { Measure(minOf(size.width, size.height) / 917f, density) }
 }
 
 /** A panel of the XMB's glass: a thin light veil, brighter at the top, with a thin edge. */
