@@ -25,8 +25,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.directgames.core.Words
+import com.directgames.stores.Engine
 import com.directgames.stores.Shelf
 import com.directgames.stores.StoreId
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** The pages on the XMB's bar; the others rise from below Home. */
 internal val XMB_BAR = listOf(0, 2, 4, 5)
@@ -38,9 +50,36 @@ internal const val FRIENDS = 7
 private val NAMES = mapOf(1 to "Stores", DOWNLOADS to "Downloads", FRIENDS to "Friends", 3 to "Retro")
 
 /** The words of the pages below Home. [now] ringed: the page that is shown; null: they only peek out under the games. */
+/** How many friends on Steam are online, as last heard; it stays while the row is drawn anew. */
+private var friendsOnline by mutableIntStateOf(0)
+
+/** Asked when Steam says something about a friend, and every half minute while the app is in front. */
+@Composable
+private fun CountFriends() {
+    val steam = Shelf.steam
+    var news by remember { mutableIntStateOf(0) }
+    DisposableEffect(Unit) {
+        val l = { s: StoreId, what: String, _: JSONObject -> if (s == StoreId.STEAM && what == "friend") news++ }
+        Engine.listeners += l
+        onDispose { Engine.listeners -= l }
+    }
+    val life = LocalLifecycleOwner.current
+    LaunchedEffect(steam, news, life) {
+        if (steam != "online" && steam != "game") { if (steam != "connecting") friendsOnline = 0; return@LaunchedEffect }
+        life.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                withContext(Dispatchers.IO) { runCatching { askStore(StoreId.STEAM, "friends", JSONObject()) as JSONArray } }
+                    .onSuccess { all -> friendsOnline = (0 until all.length()).count { all.getJSONObject(it).optString("state") in setOf("game", "online", "away") } }
+                delay(30_000)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun XmbRail(now: Int?, last: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
     val m = measure()
+    CountFriends()
     Row(modifier, Arrangement.spacedBy(m.dp(8), Alignment.CenterHorizontally), Alignment.CenterVertically) {
         if (now != null) XmbKey("L2")
         for (page in XMB_PULL) {
@@ -51,8 +90,15 @@ internal fun XmbRail(now: Int?, last: Int, modifier: Modifier = Modifier, onPick
                     .then(if (on) Modifier.border(m.dp(3), Color.White.copy(alpha = 0.85f), shape) else Modifier).height(m.dp(66)).padding(horizontal = m.dp(21)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(Words.of(NAMES.getValue(page)).uppercase(), color = Color.White.copy(alpha = if (on || now == null && page == last) 1f else 0.8f), maxLines = 1,
-                    fontSize = m.sp(19), style = MaterialTheme.typography.labelLarge.copy(letterSpacing = m.sp(1.5)))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(m.dp(8))) {
+                    Text(Words.of(NAMES.getValue(page)).uppercase(), color = Color.White.copy(alpha = if (on || now == null && page == last) 1f else 0.8f), maxLines = 1,
+                        fontSize = m.sp(19), style = MaterialTheme.typography.labelLarge.copy(letterSpacing = m.sp(1.5)))
+                    if (page == FRIENDS && friendsOnline > 0) Box(
+                        Modifier.semantics { contentDescription = "$friendsOnline friends online" }.background(Color(0xFF3DDC84), CircleShape)
+                            .height(m.dp(27)).widthIn(min = m.dp(34)).padding(horizontal = m.dp(7)),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("$friendsOnline", color = Color(0xFF06230F), maxLines = 1, fontSize = m.sp(17), lineHeight = m.sp(19), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelLarge) }
+                }
             }
         }
         if (now != null) XmbKey("R2")
