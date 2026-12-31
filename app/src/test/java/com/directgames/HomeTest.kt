@@ -306,6 +306,7 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             press(android.view.KeyEvent.KEYCODE_BACK); press(android.view.KeyEvent.KEYCODE_BACK); rule.waitForIdle()
             rule.onNodeWithContentDescription("Settings").performClick(); rule.waitForIdle(); shot("xmb-settings")
             rule.onNodeWithText("Theme").assertExists()
+            rule.onNodeWithText("APPEARANCE").assertExists()
             rule.onNodeWithText("Orientation").assertDoesNotExist()
             rule.onNodeWithText("Previews").assertDoesNotExist()
             scene.onActivity { assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, it.requestedOrientation) }

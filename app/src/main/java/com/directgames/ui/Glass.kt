@@ -228,20 +228,24 @@ fun PillButton(text: String, modifier: Modifier = Modifier, main: Boolean = fals
 @Composable
 fun Line(title: String, value: String? = null, chosen: Boolean = false, warn: Boolean = false, focus: FocusRequester? = null, onLong: (() -> Unit)? = null, icon: (@Composable () -> Unit)? = null, open: Boolean? = null, /** Tells lines with the same title apart. */ id: String = title, /** The colour of the value. */ tint: Color? = null, /** Small below the title, never translated. */ note: String? = null, onClick: () -> Unit) {
     val lines = LocalLines.current
+    val card = LocalCard.current
     Row(
-        Modifier.padding(start = LocalInset.current).fillMaxWidth().then(if (lines != null && lines.last == id) Modifier.focusRequester(lines.focus) else Modifier)
+        Modifier.cardRow(card).padding(start = LocalInset.current).fillMaxWidth().then(if (lines != null && lines.last == id) Modifier.focusRequester(lines.focus) else Modifier)
             .choice(RoundedCornerShape(14.dp), 1.015f, focus, onFocus = { lines?.used(id) }, onLong = onLong) { lines?.used(id); onClick() }
-            .background(if (chosen) Cyan.copy(alpha = 0.16f) else Color.White.copy(alpha = if (Xmb.on) 0.085f else 0.05f))
-            .then(if (Xmb.on) Modifier.border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(14.dp)) else Modifier)
+            // In a card the card is what is seen.
+            .background(if (chosen) Cyan.copy(alpha = 0.16f) else if (card != null) Color.Transparent else Color.White.copy(alpha = if (Xmb.on) 0.085f else 0.05f))
+            .then(if (Xmb.on && card == null) Modifier.border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(14.dp)) else Modifier)
             .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         icon?.invoke()
         Column(Modifier.weight(1f)) {
-            Text(title, color = if (warn) MaterialTheme.colorScheme.error else Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, color = if (warn) MaterialTheme.colorScheme.error else Color.White, fontWeight = if (card != null) FontWeight.Bold else null, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (note != null) Name(note, color = Color.White.copy(alpha = 0.4f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
         }
-        if (value != null) Text(value, Modifier.widthIn(max = 180.dp), color = tint ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+        // What is only on or off shows as a switch; a list to choose from keeps its word.
+        if (Xmb.on && open == null && (value == "On" || value == "Off")) XmbSwitch(value == "On")
+        else if (value != null) Text(value, Modifier.widthIn(max = 180.dp), color = tint ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
         if (chosen) Text("✓", color = Cyan, fontWeight = FontWeight.Bold)
         if (open != null) Text(if (open) "▴" else "▾", color = Color.White.copy(alpha = 0.45f))
     }

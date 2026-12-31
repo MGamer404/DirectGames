@@ -133,8 +133,9 @@ private fun DropDown(title: String, value: String, options: List<Option<*>>, mar
         }
         was = open
     }
+    val card = LocalCard.current
     Column(
-        Modifier.padding(start = LocalInset.current).bringIntoViewRequester(whole).onPlaced { here = it }.onPreviewKeyEvent { e ->
+        Modifier.cardRow(card).padding(start = LocalInset.current).bringIntoViewRequester(whole).onPlaced { here = it }.onPreviewKeyEvent { e ->
             val back = e.key == Key.ButtonB || e.key == Key.Back || e.key == Key.Escape
             when {
                 back && open && e.type == KeyEventType.KeyDown -> { closing = true; picks.open = null; true }
@@ -144,7 +145,7 @@ private fun DropDown(title: String, value: String, options: List<Option<*>>, mar
         },
     ) {
         // The whole stands to the right already.
-        CompositionLocalProvider(LocalInset provides 0.dp) {
+        CompositionLocalProvider(LocalInset provides 0.dp, LocalCard provides card?.let { Card(it.marks, false) }) {
             Line(title, value, focus = head, open = open, note = note) { picks.open = if (open) null else title }
             if (open) Options(options, marked, at.coerceAtLeast(0), buttons, onPick)
         }
@@ -232,7 +233,7 @@ private fun Options(options: List<Option<*>>, marked: (Int) -> Boolean, at: Int,
     }
     val shape = RoundedCornerShape(14.dp)
     Column(
-        Modifier.padding(start = 14.dp, top = 4.dp).fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = 0.28f))
+        Modifier.padding(start = 14.dp, top = 4.dp, end = if (LocalCard.current != null) 14.dp else 0.dp).fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = 0.28f))
             // The controller stays in the open list until something is chosen or B closes it.
             .onPreviewKeyEvent { e ->
                 val step = when (e.key) { Key.DirectionDown -> 1; Key.DirectionUp -> -1; Key.DirectionLeft, Key.DirectionRight -> 0; else -> return@onPreviewKeyEvent false }
