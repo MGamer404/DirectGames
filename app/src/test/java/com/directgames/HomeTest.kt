@@ -286,6 +286,7 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.waitUntil(30_000) { rule.onAllNodesWithContentDescription("Chrono Trigger").fetchSemanticsNodes().isNotEmpty() }; shot("xmb-retro")
             rule.onNodeWithContentDescription("Chrono Trigger").performClick(); rule.waitForIdle(); shot("xmb-retro-options")
             rule.onNodeWithText("Artwork").assertExists(); rule.onNodeWithText("Details").assertDoesNotExist()
+            rule.onNodeWithText("Play").assertExists(); rule.onNodeWithText("Install").assertDoesNotExist()
             rule.onNodeWithText("Back").performClick(); rule.waitForIdle()
             // The Home: A on the chosen game brings its options, B takes them away.
             // The first press chooses another game, the second opens it.

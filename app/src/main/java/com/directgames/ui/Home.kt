@@ -324,7 +324,7 @@ fun Home(activity: MainActivity) {
 }
 
 /** It can be played now. */
-internal val GameEntry.here get() = exe.isNotEmpty() || app != null
+internal val GameEntry.here get() = exe.isNotEmpty() || app != null || retro != null
 /** What its main button does. */
 internal val GameEntry.main get() = if (here) "Play" else if (Downloads.items.any { it.id == id }) "Downloads" else if (origin?.store == StoreId.XBOX && Shelf.find(this)?.cloud != null) "Stream" else "Install"
 
