@@ -375,7 +375,7 @@ fun SettingsPage(activity: MainActivity, files: (() -> Unit) -> Unit) {
                     0 -> {
                         Pick("Theme", listOf(Option("XMB", true), Option("DirectGames", false)), Settings.xmb) { Settings.xmb = it; activity.look(); version++ }
                         if (!Settings.xmb) Pick("Orientation", listOf(Option("Auto", "auto"), Option("Landscape", "landscape"), Option("Portrait", "portrait")), Settings.orientation) { Settings.orientation = it; activity.turn(); version++ }
-                        Line("Layout", remember(version) { val (a, b) = Settings.gameLayout(true) to Settings.gameLayout(false); if (a == b) Words.of(a.title) else Words.of(a.title) + "  ·  " + Words.of(b.title) }) { open = "layout" }
+                        if (!Settings.xmb) Line("Layout", remember(version) { val (a, b) = Settings.gameLayout(true) to Settings.gameLayout(false); if (a == b) Words.of(a.title) else Words.of(a.title) + "  ·  " + Words.of(b.title) }) { open = "layout" }
                         Pick("Game art", arts, Settings.art) { Settings.art = it; version++ }
                         if (!Settings.xmb) Line("Previews", onOff(Settings.previews)) { Settings.previews = !Settings.previews; version++ }
                         if (Settings.previews && !Settings.xmb) {
@@ -456,9 +456,9 @@ fun SettingsPage(activity: MainActivity, files: (() -> Unit) -> Unit) {
 }
 
 @Composable
-fun GameOptions(activity: MainActivity, start: GameEntry, onClose: () -> Unit, files: (() -> Unit) -> Unit) {
+fun GameOptions(activity: MainActivity, start: GameEntry, onClose: () -> Unit, /** "art": only the pictures; "remove": asked at once. */ at: String = "", files: (() -> Unit) -> Unit) {
     var game by remember { mutableStateOf(start) }
-    var open by remember { mutableStateOf("") }
+    var open by remember { mutableStateOf(if (at == "remove") at else "") }
     var tab by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     var adding by remember { mutableStateOf(false) }
@@ -500,9 +500,10 @@ fun GameOptions(activity: MainActivity, start: GameEntry, onClose: () -> Unit, f
         open == "translator" -> TranslatorSheet(Translation(game) { how -> keep(how) }, { open = ""; lastPart = null }, { add(it) }, lastPart)
         open == "variables" -> VariablesSheet(game.variables, { open = "" }) { n -> keep { it.copy(variables = n) } }
         open == "cores" -> CoresSheet(game.cores, game.coresSeen ?: Settings.coresSeen, remember(game.id) { game.copy(cores = null).let { g -> Cores.plan(g)?.cores ?: com.directgames.core.CpuCores.read().map { it.index } } }, { open = "" }, { v -> keep { it.copy(coresSeen = v) } }) { v -> keep { it.copy(cores = v) } }
-        open == "remove" -> RemoveSheet(activity, game, { open = "" }, onClose)
+        open == "remove" -> RemoveSheet(activity, game, { if (at == "remove") onClose() else open = "" }, onClose)
         open == "storage" -> GameStorageSheet(activity, game, { open = "" }, { game = it }, onClose)
         // Android runs it; only its place in the library is ours.
+        at == "art" -> Sheet("Artwork", onClose) { ArtLines(game) { open = it } }
         game.app != null -> Sheet(game.name, onClose, tabs = listOf("Game", "Art"), tab = tab, onTab = { tab = it }) {
             if (tab == 0) {
                 Line("Name", game.name) { open = "name" }
