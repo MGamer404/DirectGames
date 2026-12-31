@@ -298,6 +298,8 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             try {
                 rule.onNodeWithText("⇅  A–Z").performClick()
                 rule.waitUntil(5_000) { rule.onAllNodesWithText("OVERWHELMINGLY POSITIVE  ·  1").fetchSemanticsNodes().isNotEmpty() }; shot("xmb-store-rating")
+                // The last heading lies below what is shown.
+                rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("NOT ENOUGH REVIEWS  ·  1")); rule.waitForIdle()
                 rule.onNodeWithText("NOT ENOUGH REVIEWS  ·  1").assertExists()
                 rule.onNodeWithText("⇅  Rating").performClick(); rule.waitForIdle()
                 rule.onNodeWithText("OVERWHELMINGLY POSITIVE  ·  1").assertDoesNotExist()

@@ -104,7 +104,7 @@ internal fun XmbStoreGrid(store: StoreId, library: List<GameEntry>, covered: Boo
             // Search in the middle with the account switch beside it; the two sides are as wide as each other, so nothing lies on anything.
             Row(Modifier.fillMaxWidth().height(m.dp(150)).padding(horizontal = m.dp(95)), Arrangement.spacedBy(m.dp(20)), Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { Chip(Modifier, "‹  " + Words.of("Back"), onClick = onClose) }
-                Chip(Modifier.width(m.dp(if (store == StoreId.STEAM) 380 else 480)), if (search.isEmpty()) Words.of("Search") else "$search  ✕", faint = search.isEmpty()) {
+                Chip(Modifier.width(m.dp(if (store == StoreId.STEAM) 280 else 480)), if (search.isEmpty()) Words.of("Search") else "$search  ✕", faint = search.isEmpty()) {
                     if (search.isEmpty()) searching = true else search = ""
                 }
                 if (store == StoreId.STEAM) Chip(Modifier, "⇅  " + Words.of(if (byRating) "Rating" else "A–Z"), onClick = { byRating = !byRating; SteamRatings.byRating = byRating; shown = null })
