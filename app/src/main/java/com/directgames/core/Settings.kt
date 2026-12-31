@@ -93,6 +93,20 @@ object Settings {
     var secondPage: Int
         get() = data.optInt("secondPage")
         set(v) = set("secondPage", v)
+    /** Whether the keyboard lies below the touchpad there, its other language and whether that is shown now. */
+    var boardKeys: Boolean
+        get() = data.optBoolean("boardKeys", true)
+        set(v) = set("boardKeys", if (v) null else false)
+    var boardLanguage: String
+        get() = data.optString("boardLanguage")
+        set(v) = set("boardLanguage", v)
+    var boardOther: Boolean
+        get() = data.optBoolean("boardOther")
+        set(v) = set("boardOther", if (v) true else null)
+    /** The layout of the controller there; null = the usual one. */
+    var padLayout: String?
+        get() = data.optString("padLayout").ifEmpty { null }
+        set(v) = set("padLayout", v)
     /** The guide last read for a game of Steam: number, title and how far, 0 to 1. */
     fun guide(app: String): Triple<String, String, Float>? = data.optJSONObject("guides")?.optJSONObject(app)?.let { Triple(it.optString("id"), it.optString("title"), it.optDouble("part", 0.0).toFloat()) }?.takeIf { it.first.isNotEmpty() }
     fun guide(app: String, id: String, title: String, part: Float) {

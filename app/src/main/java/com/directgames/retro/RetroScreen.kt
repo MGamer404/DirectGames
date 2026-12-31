@@ -328,6 +328,10 @@ class RetroScreen : PlayScreen() {
     // ---- a console with two screens on a device with two: the upper one where the game is, the lower one beside it
 
     override val twin get() = game.console == "nds" && core.id in BOTH
+    /** Kept like the other choices here, for this game or for all of its console. */
+    override var secondOwn: String?
+        get() = RetroGames.value(game.id, "second") ?: RetroGames.value(game.console, "second")
+        set(v) = put("second", v ?: if (!whole && RetroGames.value(game.console, "second") != null) Settings.second else null)
     private var shownPage by mutableIntStateOf(-1)
     /** Its own screen comes first here; what else is chosen stays with the console. */
     override var page: Int

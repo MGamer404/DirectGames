@@ -48,7 +48,7 @@ abstract class PlayScreen : ComponentActivity(), Beside {
             addView(cover, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         typist.isFocusable = false
-        second = SecondScreen(this, home, stage, { AppTheme { SecondPanel(this); Sheets(second.floor) } }, under, side, ::moved)
+        second = SecondScreen(this, home, stage, { AppTheme { SecondPanel(this); Sheets(second.floor) } }, under, side, { secondOwn ?: Settings.second }, ::moved)
         cover.setContent(overlay)
         setContentView(home)
     }
@@ -64,11 +64,15 @@ abstract class PlayScreen : ComponentActivity(), Beside {
 
     // ---- what is played with on the other screen
 
+    override fun useSecond(v: String?) { secondOwn = v; second.refresh() }
+    /** The screen's controller plays together with a real one. */
+    override val padHere get() = true
+    override fun write(text: String) { for (c in text) Inputs.text(c.code) }
     override val noPad get() = InputDevice.getDeviceIds().none { Pads.isPad(InputDevice.getDevice(it)) }
     private val presser by lazy { Presser(::pad, ::typeHere) }
     override fun hold(acts: Set<Int>) = presser.set(acts)
     /** The phone's own keyboard is wanted. */
-    protected open fun typeHere() {}
+    override fun typeHere() {}
     private val later = Handler(Looper.getMainLooper())
     override val pointer: Touch? by lazy { if (deck == null) null else Touch(::point, { ms, then -> later.postDelayed(then, ms) }) }
     /** Moves the pointer from over there. */

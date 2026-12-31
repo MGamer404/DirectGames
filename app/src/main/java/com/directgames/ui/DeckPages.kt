@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -25,19 +26,24 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.directgames.R
+import com.directgames.core.Settings
 import com.directgames.play.Act
 import com.directgames.play.Big
+import com.directgames.play.Board
 import com.directgames.play.Deck
 import com.directgames.play.Drawing
 import com.directgames.play.Layout
+import com.directgames.play.LayoutEditor
 import com.directgames.play.Names
 import com.directgames.play.OnScreen
 import com.directgames.play.PadState
@@ -75,7 +81,7 @@ fun DeckPage(all: List<Big>, onPress: (Set<Int>) -> Unit, onChange: (List<Big>) 
     val gone by rememberUpdatedState(onPress)
     DisposableEffect(Unit) { onDispose { gone(emptySet()) } }
     Box(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = if (editing) 58.dp else 0.dp)) {
             val n = all.size + if (editing && all.size < Deck.MOST) 1 else 0
             val cols = across(n, maxWidth.value, maxHeight.value)
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -103,7 +109,7 @@ fun DeckPage(all: List<Big>, onPress: (Set<Int>) -> Unit, onChange: (List<Big>) 
             }
         }
         // Out of the way, and hard to hit by accident.
-        if (editing) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp)) { PillButton("Done", main = true) { editing = false } }
+        if (editing) Box(Modifier.align(Alignment.BottomCenter)) { PillButton("Done", main = true) { editing = false } }
         else Box(Modifier.align(Alignment.TopStart).size(34.dp).alpha(0.45f).choice(RoundedCornerShape(50)) { down.clear(); tell(); editing = true }.semantics { contentDescription = "Edit" }, contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.pencil), null, Modifier.size(17.dp)) }
     }
     val n = open
@@ -133,25 +139,43 @@ private fun BigSheet(b: Big, onClose: () -> Unit, set: (Big) -> Unit, move: (Int
     }
 }
 
-private val letters = listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
 private val signs = listOf("1234567890", "-[]\\;'`", ",./")
 private fun scan(c: Char) = Names.keyboard.firstOrNull { it.short.length == 1 && it.short[0] == c }?.act ?: 0
 
-/** A touchpad with a mouse's buttons, and a keyboard with keys as large as the screen allows. */
+/**
+ * A touchpad, and a keyboard with keys as large as the screen allows. Fingers on the pad do all a mouse's buttons do
+ * (play/Touch.kt); with the keyboard put away there is room for those, too. [onText] gets what no key of a keyboard has.
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun BoardPage(touch: Touch, onPress: (Set<Int>) -> Unit) {
+fun BoardPage(touch: Touch, onPress: (Set<Int>) -> Unit, onText: (String) -> Unit = {}, onPhone: () -> Unit = {}) {
     val down = remember { mutableStateListOf<Int>() }
     /** Shift, Ctrl and Alt stay until the next key. */
     val stays = remember { mutableStateListOf<Int>() }
     var more by remember { mutableStateOf(false) }
     var side by remember { mutableFloatStateOf(600f) }
+    var keys by remember { mutableStateOf(Settings.boardKeys) }
+    var other by remember { mutableStateOf(Board.other) }
+    var inOther by remember { mutableStateOf(Settings.boardOther) }
+    var choosing by remember { mutableStateOf(false) }
+    var writing by remember { mutableStateOf<String?>(null) }
+    val write by rememberUpdatedState(onText)
+    val language = other?.takeIf { inOther } ?: "en"
     val gone by rememberUpdatedState(onPress)
     fun tell() = onPress((down + stays).toSet())
     DisposableEffect(Unit) { onDispose { touch.cancel(); gone(emptySet()) } }
     // A key that is held goes on typing, as on a real keyboard.
     val last = down.lastOrNull()
     LaunchedEffect(last) { if (last == null || last and Act.MOUSE != 0) return@LaunchedEffect; delay(420); while (true) { onPress((down - last + stays).toSet()); delay(18); tell(); delay(42) } }
+    LaunchedEffect(writing) { val t = writing ?: return@LaunchedEffect; delay(420); while (true) { write(t); delay(60) } }
+    @Composable fun RowScope.letter(c: Char) = Box(
+        Modifier.weight(1f).fillMaxHeight().clip(KEY).held(c to language) { h ->
+            // Written at once: a short tap is over before anything is drawn anew.
+            if (h) { writing = Board.text(c, language, 0x2a in stays)?.also(write) } else { writing = null; if (stays.isNotEmpty()) { stays.clear(); tell() } }
+        }
+            .background(if (writing != null && writing.equals(Board.text(c, language, false), true)) lit else SolidKey),
+        contentAlignment = Alignment.Center,
+    ) { Name("$c", color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, style = MaterialTheme.typography.titleMedium) }
     @Composable fun RowScope.key(label: String, act: Int, weight: Float = 1f, stay: Boolean = false, picture: Int = 0) {
         val on = act in down || act in stays
         Box(
@@ -163,43 +187,85 @@ fun BoardPage(touch: Touch, onPress: (Set<Int>) -> Unit) {
         ) { if (picture != 0) Image(painterResource(picture), label, Modifier.size(24.dp), colorFilter = ColorFilter.tint(Color.White)) else Name(label, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, style = if (label.length > 1) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium) }
     }
     val gap = Arrangement.spacedBy(5.dp)
-    Column(Modifier.fillMaxSize(), verticalArrangement = gap) {
-        Box(
-            Modifier.weight(2.6f).fillMaxWidth().clip(TILE).background(Color(0xFF10151F)).semantics { contentDescription = "Touchpad" }
-                .onSizeChanged { side = minOf(it.width, it.height).toFloat() }.pointerInteropFilter { e -> touch.touch(e, true, side); true },
-        )
-        Row(Modifier.weight(0.9f), horizontalArrangement = gap) { key("left", Act.LEFT, picture = Pictures.built[11]); key("right", Act.RIGHT, picture = Pictures.built[12]) }
-        val rows = if (more) signs else letters
+    // A keyboard has its Esc on the left in every language.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Column(Modifier.fillMaxSize(), verticalArrangement = gap) {
+        Box(Modifier.weight(3.5f).fillMaxWidth()) {
+            Box(
+                Modifier.fillMaxSize().clip(TILE).background(Color(0xFF10151F)).semantics { contentDescription = "Touchpad" }
+                    .onSizeChanged { side = minOf(it.width, it.height).toFloat() }.pointerInteropFilter { e -> touch.touch(e, true, side); true },
+            )
+            Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(38.dp).alpha(if (keys) 0.45f else 0.8f).choice(RoundedCornerShape(50)) { stays.clear(); tell(); keys = !keys; Settings.boardKeys = keys }.semantics { contentDescription = "Keyboard" }, contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.keyboard), null, Modifier.size(20.dp)) }
+        }
+        if (!keys) { Row(Modifier.weight(0.9f), horizontalArrangement = gap) { key("left", Act.LEFT, picture = Pictures.built[11]); key("right", Act.RIGHT, picture = Pictures.built[12]) } }
+        else {
+        val rows = if (more) signs else Board.others[language] ?: Board.english
+        // A longer row in the middle needs no room at its sides.
+        val edge = if (more) 0.25f else ((rows[0].length - rows[1].length) / 2f).coerceAtLeast(0f)
         for ((i, r) in rows.withIndex()) Row(Modifier.weight(1f), horizontalArrangement = gap) {
-            if (i == 1) Spacer(Modifier.weight(if (more) 0.25f else 0.5f))
+            if (i == 1 && edge > 0) Spacer(Modifier.weight(edge))
             if (i == 2) key("⇧", 0x2a, 1.45f, stay = true)
-            for (c in r) key("$c", scan(c))
+            for (c in r) if (more || Board.text(c, language, false) == null) key("$c", scan(c)) else letter(c)
             if (i == 2 && more) { key("Ins", Names.act("KEY_INSERT")); key("Del", Names.act("KEY_DEL")); key("Home", Names.act("KEY_HOME")); key("End", Names.act("KEY_END")) }
             if (i == 2) key("⌫", 0x0e, 1.45f)
-            if (i == 1) Spacer(Modifier.weight(if (more) 0.25f else 0.5f))
+            if (i == 1 && edge > 0) Spacer(Modifier.weight(edge))
         }
         Row(Modifier.weight(1f), horizontalArrangement = gap) {
             key("Esc", 0x01, 1.2f)
             Box(Modifier.weight(1.2f).fillMaxHeight().choice(KEY) { more = !more }.background(SolidKey), contentAlignment = Alignment.Center) { Name(if (more) "ABC" else "123", color = Cyan, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge) }
+            Box(Modifier.weight(1.2f).fillMaxHeight().choice(KEY, onLong = { choosing = true }) { if (other == null) choosing = true else { inOther = !inOther; Settings.boardOther = inOther } }.background(SolidKey).semantics { contentDescription = "Language" }, contentAlignment = Alignment.Center) { Name(language.take(2).uppercase(java.util.Locale.ROOT), color = Cyan, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge) }
             if (more) { key("←", 0x14b); key("↑", 0x148); key("↓", 0x150); key("→", 0x14d); key("Tab", 0x0f, 1.2f) } else { key("Ctrl", 0x1d, 1.2f, stay = true); key("Tab", 0x0f, 1.2f); key("", 0x39, 3.4f) }
             key("Enter", 0x1c, 1.4f)
+        }
+        }
+    } }
+    if (choosing) Sheet("Language", { choosing = false }, scroll = false) {
+        SheetList {
+            item { Line(Board.name("en"), chosen = language == "en") { inOther = false; Settings.boardOther = false; choosing = false } }
+            items(Board.others.keys.toList()) { id -> Line(Board.name(id), chosen = language == id) { other = id; inOther = true; Settings.boardLanguage = id; Settings.boardOther = true; choosing = false } }
+            // For what needs more than one key for a sign.
+            item { Line("Phone's keyboard") { choosing = false; onPhone() } }
         }
     }
 }
 
 private val SolidKey = Brush.linearGradient(listOf(Color(0xFF2E3547), Color(0xFF282F40)))
 
-/** A whole controller for who has none, while the game is on another screen. */
+/** A controller to touch, the whole one or what the user has made of it (Settings.padLayout), for all games. */
 @Composable
 fun PadPage(send: (PadState?) -> Unit, onMenu: () -> Unit) {
     val now by rememberUpdatedState(send)
     val menu by rememberUpdatedState(onMenu)
-    AndroidView({ c ->
-        OnScreen(c, { s -> now(s) }, Touch({ _, _, _, _ -> }, { _, _ -> }), { false }) { menu() }.apply {
-            solid = true
-            // A finger beside the buttons is none.
-            direct = { _, _, _ -> }
-            layout = Layout(Layout.PAD, "Controller", emptyList(), built = { w, h, size -> if (h > w) Upright.pc.controls("", w, h, size, 0f) else controls(w, h, size) })
-        }
-    }, Modifier.fillMaxSize(), onRelease = { it.release(); now(null) })
+    val usual = remember { Layout(Layout.PAD, "Controller", emptyList(), built = { w, h, size -> if (h > w) Upright.pc.controls("", w, h, size, 0f) else controls(w, h, size) }) }
+    // One that has been deleted in the meantime is the usual one again.
+    fun of(id: String?) = if (id == null || id == Layout.PAD) usual else Layout.of(id).takeIf { it.id == id } ?: usual
+    var id by remember { mutableStateOf(Settings.padLayout) }
+    var view by remember { mutableStateOf<OnScreen?>(null) }
+    var choosing by remember { mutableStateOf(false) }
+    var editor by remember { mutableStateOf<LayoutEditor?>(null) }
+    fun take(to: String?) { id = to?.takeIf { it != Layout.PAD }; Settings.padLayout = id; view?.let { it.release(); it.layout = of(id) } }
+    Box(Modifier.fillMaxSize()) {
+        AndroidView({ c ->
+            OnScreen(c, { s -> now(s) }, Touch({ _, _, _, _ -> }, { _, _ -> }), { false }) { menu() }.apply {
+                solid = true
+                // A finger beside the buttons is none.
+                direct = { _, _, _ -> }
+                layout = of(id)
+                view = this
+            }
+        }, Modifier.fillMaxSize(), onRelease = { it.release(); now(null) })
+        val e = editor
+        if (e != null) EditorPanel(e)
+        else Box(Modifier.align(Alignment.TopCenter).size(34.dp).alpha(0.45f).choice(RoundedCornerShape(50)) { view?.release(); choosing = true }.semantics { contentDescription = "Edit" }, contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.pencil), null, Modifier.size(17.dp)) }
+    }
+    if (choosing) Sheet("Controller", { choosing = false }) {
+        LayoutLines(id ?: Layout.PAD, false, {
+            choosing = false
+            view?.let { v ->
+                val (w, h) = v.sizeDp
+                if (!v.layout.own && w > 0) take(Layout.copy(v.layout, w, h).id)
+                if (v.layout.own) editor = LayoutEditor(v) { editor = null }
+            }
+        }) { take(it) }
+        Line("One large stick") { take(Layout.stick().id); choosing = false }
+    }
 }
