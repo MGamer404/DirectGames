@@ -202,7 +202,7 @@ internal fun XmbHome(games: List<GameEntry>, front: GameEntry?, search: String, 
 private fun played(g: GameEntry): String = remember(g.lastPlayed) { if (g.lastPlayed > 0) ago(g.lastPlayed)?.let { "▶  $it" } else null } ?: Words.of("Not played yet")
 
 @Composable
-private fun BoxScope.HomeCard(g: GameEntry, wide: Boolean) {
+internal fun BoxScope.HomeCard(g: GameEntry, wide: Boolean, /** The sign of where the game is from. */ mark: Boolean = true) {
     Shelf.pictures
     val landscape = if (wide) g.capsule.takeIf { it.isFile } ?: g.art.takeIf { it.isFile } else null
     val picture = rememberPicture(landscape ?: g.picture(), if (wide) 920 else 420, g.artDate)
@@ -211,11 +211,12 @@ private fun BoxScope.HomeCard(g: GameEntry, wide: Boolean) {
         if (picture != null) Image(picture, null, Modifier.size(56.dp))
         Text(g.name, color = Color.White, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
     }
-    val mark = Modifier.align(Alignment.BottomEnd).padding(7.dp).size(20.dp)
+    if (!mark) return
+    val place = Modifier.align(Alignment.BottomEnd).padding(7.dp).size(20.dp)
     when {
-        g.origin != null -> Image(painterResource(g.origin.store.picture), null, mark)
-        g.app != null -> Image(painterResource(R.drawable.android_head), null, mark, colorFilter = ColorFilter.tint(Color(0xFF3DDC84)))
-        else -> Image(painterResource(R.drawable.program), null, mark, colorFilter = ColorFilter.tint(Color.White))
+        g.origin != null -> Image(painterResource(g.origin.store.picture), null, place)
+        g.app != null -> Image(painterResource(R.drawable.android_head), null, place, colorFilter = ColorFilter.tint(Color(0xFF3DDC84)))
+        else -> Image(painterResource(R.drawable.program), null, place, colorFilter = ColorFilter.tint(Color.White))
     }
 }
 

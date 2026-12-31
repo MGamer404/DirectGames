@@ -158,6 +158,9 @@ fun Home(activity: MainActivity) {
     var optionsAt by remember { mutableStateOf("") }
     // The options under the chosen game on the XMB Home.
     var opened by remember { mutableStateOf(false) }
+    // The store whose games are shown in a grid, XMB only.
+    var store by rememberSaveable { mutableStateOf<StoreId?>(null) }
+    LaunchedEffect(page) { if (page != 1) store = null }
     LaunchedEffect(page) { if (page != 0) opened = false }
     var below by rememberSaveable { mutableIntStateOf(XMB_PULL[0]) }
     LaunchedEffect(page) { if (page in XMB_PULL) below = page }
@@ -242,7 +245,7 @@ fun Home(activity: MainActivity) {
                                 { shown = it.id }, { files { adding = true } }, { play(it) }, { details = it.id }, { if (it.here) { optionsAt = ""; options = it } })
                             GamesPage(g, layout, remember(looks) { Settings.letters(layout) }, activity.turn.intValue, back)
                         }
-                        1 -> StoresPage(activity) { s -> page = 0; filter(s.name) }
+                        1 -> StoresPage(activity) { s -> if (Xmb.on) store = s else { page = 0; filter(s.name) } }
                         DOWNLOADS -> DownloadsSheet({ updating = true }, page = true) { page = 0 }
                         FRIENDS -> XmbFriends(activity)
                         RECOMPS -> RecompsPage(portView, ports, { ports = "" }, { searching = true }) { port = it }
@@ -255,6 +258,7 @@ fun Home(activity: MainActivity) {
             }
         }
     }
+    if (Xmb.on) store?.let { s -> XmbStoreGrid(s, mine, details != null || installing != null || loading, { details = it.id }) { store = null } }
     if (layouts) GameLayoutSheet(androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }, { looks++ }) { layouts = false; back++ }
     if (adding) AddGame({ adding = false }) { reload() }
     details?.let { id ->

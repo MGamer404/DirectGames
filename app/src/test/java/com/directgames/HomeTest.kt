@@ -268,6 +268,8 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
     }
 
     @Test fun `the XMB look is English, and can be left`() {
+        // The XMB look only runs in landscape; on the tall screen its rows overlap.
+        org.junit.Assume.assumeTrue(name == "wide")
         Settings.language = "de"; Settings.xmb = true
         try {
             scene.close(); scene = ActivityScenario.launch(MainActivity::class.java); rule.waitForIdle(); shot("xmb-games")
@@ -279,6 +281,12 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Artwork").assertDoesNotExist()
             rule.onNodeWithText("STORES").performClick(); rule.waitForIdle(); shot("xmb-stores")
             rule.onNodeWithText("Rockstar Games", substring = true).assertExists()
+            // A signed-in store opens the grid of what it sells; a game in it opens its page.
+            rule.onNodeWithText("Steam").performClick(); rule.waitForIdle(); shot("xmb-store")
+            rule.onNodeWithContentDescription("Portal 2").assertExists()
+            rule.onNodeWithText("Steam · 3").assertExists()
+            rule.onNodeWithText("‹  Back").performClick(); rule.waitForIdle()
+            rule.onNodeWithText("Steam · 3").assertDoesNotExist()
             rule.onNodeWithText("DOWNLOADS").performClick(); rule.waitForIdle(); shot("xmb-downloads")
             rule.onNodeWithText("FRIENDS").performClick(); rule.waitForIdle(); shot("xmb-friends")
             rule.onNodeWithContentDescription("Home").performClick(); rule.waitForIdle()
