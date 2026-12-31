@@ -100,13 +100,13 @@ val GameEntry.onCard get() = exe.startsWith("/storage/") && !exe.startsWith("/st
 /** All stores with their accounts. */
 @Composable
 fun StoresPage(activity: MainActivity, onGames: (StoreId) -> Unit) {
-    // Under the XMB look the tiles; its Home holds no games one only owns, so there is no line to them yet.
+    // Under the XMB look the tiles; a signed-in store with games opens their grid.
     val scope = rememberCoroutineScope()
     var signing by remember { mutableStateOf<StoreId?>(null) }
     var open by remember { mutableStateOf<StoreId?>(null) }
     var friends by remember { mutableStateOf<StoreId?>(null) }
     var connection by remember { mutableStateOf(false) }
-    fun pick(s: StoreId) { if (Shelf.accounts[s] == null || Shelf.problems[s]?.startsWith("Sign in") == true) signing = s else open = s }
+    fun pick(s: StoreId) { if (Shelf.accounts[s] == null || Shelf.problems[s]?.startsWith("Sign in") == true) signing = s else if (Xmb.on && s.sells) onGames(s) else open = s }
     if (Xmb.on) XmbStoreTiles(::pick) else Page {
         for (s in StoreId.entries) {
             val account = Shelf.accounts[s]
@@ -132,7 +132,6 @@ fun StoresPage(activity: MainActivity, onGames: (StoreId) -> Unit) {
     open?.let { s ->
         Sheet(s.title, { open = null }) {
             if (s.sells && !Xmb.on) Line("Games", "${Shelf.owned[s]?.size ?: 0}") { open = null; onGames(s) }
-            if (s == StoreId.STEAM && Xmb.on) Line("Connection") { open = null; connection = true }
             if (s == StoreId.STEAM || s == StoreId.GOG) Line("Friends") { open = null; friends = s }
             if (s.sells) Line("Refresh") { open = null; scope.launch(Dispatchers.IO) { Shelf.refresh(s) } }
             Line("Sign out", warn = true) { open = null; scope.launch(Dispatchers.IO) { Shelf.signOut(s) } }
