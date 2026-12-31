@@ -190,14 +190,15 @@ fun Home(activity: MainActivity) {
     fun stream(g: GameEntry) { Shelf.find(g)?.cloud?.let { com.directgames.play.StreamActivity.open(activity, g, it) } }
 
     fun asks(g: GameEntry) = if (Ea.on(g)) StoreId.EA else if (Ubisoft.on(g)) StoreId.UBISOFT else if (Rockstar.on(g)) StoreId.ROCKSTAR else null
-    fun signed(g: GameEntry, s: StoreId) { if (s == StoreId.ROCKSTAR && (BattlEye.asks(g) || g.battleye != true && Rockstar.way(g.origin!!).isEmpty())) starting = g else GameActivity.open(activity, g) }
+    // What is said before SteamLite starts a game the account in use does not have.
+    var borrowed by remember { mutableStateOf<Triple<GameEntry, com.directgames.stores.SteamAccounts.Borrow, () -> Unit>?>(null) }
+    fun start(g: GameEntry, how: String? = null, battleye: Boolean? = null, go: () -> Unit) {
+        val about = g.origin?.takeIf { com.directgames.stores.SteamAccounts.lite(g, how, battleye) }?.let { runCatching { com.directgames.stores.SteamAccounts.whose(it.app) }.getOrNull() }
+        if (about == null) go() else borrowed = Triple(g, about, go)
+    }
+    fun signed(g: GameEntry, s: StoreId) { if (s == StoreId.ROCKSTAR && (BattlEye.asks(g) || g.battleye != true && Rockstar.way(g.origin!!).isEmpty())) starting = g else start(g) { GameActivity.open(activity, g) } }
     /** [agreed]: the user has just said yes to what Easy Anti-Cheat needs; it is fetched with the start. */
-    // A Steam game of another kept account: asked first, once.
-    var borrowed by remember { mutableStateOf<Pair<GameEntry, com.directgames.stores.SteamAccounts.Account>?>(null) }
-    val asked = remember { mutableSetOf<String>() }
     fun play(g: GameEntry, agreed: Boolean = false) {
-        val other = g.origin?.takeIf { it.store == StoreId.STEAM && g.exe.isNotEmpty() && g.id !in asked }?.let { runCatching { com.directgames.stores.SteamAccounts.otherOwner(it.app) }.getOrNull() }
-        if (other != null) { borrowed = g to other; return }
         when {
             !agreed && g.main != "Stream" && EasyAntiCheat.asks(g) -> guarded = g
             g.main == "Stream" -> stream(g)
@@ -207,7 +208,7 @@ fun Home(activity: MainActivity) {
             g.mac -> GameActivity.open(activity, g)
             asks(g) != null -> asks(g)!!.let { s -> if (s in Shelf.accounts && Shelf.problems[s] == null) signed(g, s) else waiting = g }
             g.origin?.store == StoreId.STEAM && g.origin.options["start"].isNullOrEmpty() -> starting = g
-            else -> GameActivity.open(activity, g)
+            else -> start(g) { GameActivity.open(activity, g) }
         }
     }
 
@@ -287,13 +288,13 @@ fun Home(activity: MainActivity) {
     if (friends) FriendsSheet { friends = false }
     if (connection) ConnectionSheet { connection = false }
     if (steamSwitcher) SteamAccountsSheet(activity) { steamSwitcher = false }
-    borrowed?.let { (g, owner) -> OtherAccountSheet(activity, g, owner, { borrowed = null }) { asked += g.id; play(g) } }
+    borrowed?.let { (g, about, go) -> OtherAccountSheet(activity, g, about.owner, { borrowed = null }, go) }
     waiting?.let { g -> val s = asks(g)!!; SignInSheet(activity, s, { waiting = null }) { waiting = null; signer.launch(Dispatchers.IO) { Shelf.signedIn(s) }; signed(g, s) } }
     if (searching && page == RETRO) TextSheet("Search", retros, { searching = false }) { retros = it; searching = false }
     else if (searching && page == RECOMPS) TextSheet("Search", if (portView.only == null) ports else "", { searching = false }) { ports = it; portView.only = null; searching = false }
     else if (searching) TextSheet("Search", search, { searching = false }) { search = it; shown = null; searching = false }
     guarded?.let { g -> GuardSheet(g, { guarded = null }) { guarded = null; play(g, agreed = true) } }
-    starting?.let { g -> StartSheet(activity, g, { starting = null }) { how, offline, battleye -> starting = null; reload(); GameActivity.open(activity, g, how = how, offline = offline, battleye = battleye) } }
+    starting?.let { g -> StartSheet(activity, g, { starting = null }) { how, offline, battleye -> starting = null; reload(); start(g, how, battleye) { GameActivity.open(activity, g, how = how, offline = offline, battleye = battleye) } } }
 }
 
 /** It can be played now. */

@@ -74,12 +74,15 @@ internal fun KeptSteamAccounts(onDone: () -> Unit) {
     }
 }
 
-/** A game of another kept account is to be started. */
+/** SteamLite is to start a game the account in use does not have; [owner]: another kept one that does, if any. */
 @Composable
-internal fun OtherAccountSheet(activity: MainActivity, game: GameEntry, owner: SteamAccounts.Account, onClose: () -> Unit, play: () -> Unit) {
+internal fun OtherAccountSheet(activity: MainActivity, game: GameEntry, owner: SteamAccounts.Account?, onClose: () -> Unit, play: () -> Unit) {
     Sheet(game.name, onClose) {
-        Text(Words.of("This game belongs to {}, another of your Steam accounts.", owner.name), Modifier.padding(12.dp), color = Color.White)
-        Line("Switch account and launch") { change(activity, { SteamAccounts.use(owner.id) }) { onClose(); play() } }
+        Text(
+            if (owner != null) Words.of("This game belongs to {}, another of your Steam accounts.", owner.name) else Words.of("None of your saved Steam accounts owns this game."),
+            Modifier.padding(12.dp), color = Color.White,
+        )
+        if (owner != null) Line("Switch account and launch") { change(activity, { SteamAccounts.use(owner.id) }) { onClose(); play() } }
         Line("Launch anyway") { onClose(); play() }
     }
 }

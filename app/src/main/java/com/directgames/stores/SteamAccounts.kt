@@ -1,5 +1,7 @@
 package com.directgames.stores
 
+import com.directgames.core.BattlEye
+import com.directgames.core.GameEntry
 import com.directgames.core.Paths
 import com.directgames.play.PlayService
 import org.json.JSONArray
@@ -29,7 +31,8 @@ object SteamAccounts {
     fun list(): List<Account> {
         remember()
         val all = saved.read()
-        return all.keys().asSequence().map { Account(it, name(all.getJSONObject(it))) }.sortedBy { it.name.lowercase() }.toList()
+        // In the order they were added: "the first account that has a game" goes by it.
+        return all.keys().asSequence().map { Account(it, name(all.getJSONObject(it))) }.toList()
     }
 
     /** Keeps the account in use: after a sign-in, and before it goes, as Steam may have given it a new token. */
@@ -72,10 +75,24 @@ object SteamAccounts {
 
     private fun has(list: File, app: String) = runCatching { JSONArray(list.readText()).let { all -> (0 until all.length()).any { all.getJSONObject(it).optString("app") == app } } }.getOrDefault(false)
 
-    /** Whose game this is, when it is not the account in use but another kept one. */
-    fun otherOwner(app: String): Account? {
-        if (Shelf.owned[StoreId.STEAM]?.any { it.app == app } == true) return null
+    /** Only SteamLite signs in to Steam and so needs the account that has the game; Goldberg and the game's own program need none. */
+    fun lite(game: GameEntry, /** What was just chosen; null: what the game keeps. */ how: String? = null, battleye: Boolean? = null): Boolean {
+        if (game.origin?.store != StoreId.STEAM) return false
+        if (battleye == true && BattlEye.splits(game)) return true
+        return (how ?: BattlEye.with(game).origin?.options?.get("start")) == "lite"
+    }
+
+    /** What is to be said before SteamLite starts a game: [owner] is another kept account that has it, null when none does. */
+    class Borrow(val owner: Account?)
+
+    /** Null when nothing is to be said. */
+    fun whose(app: String): Borrow? {
+        val have = Shelf.owned[StoreId.STEAM].orEmpty()
+        if (have.any { it.app == app }) return null
         val mine = current()
-        return list().firstOrNull { it.id != mine && has(games(it.id), app) }
+        val others = list().filter { it.id != mine }
+        others.firstOrNull { has(games(it.id), app) }?.let { return Borrow(it) }
+        // "Nobody has it" only when the list in use is known, or nobody is signed in though accounts are kept.
+        return if (if (mine.isEmpty()) others.isNotEmpty() else have.isNotEmpty()) Borrow(null) else null
     }
 }

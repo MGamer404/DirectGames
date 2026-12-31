@@ -36,8 +36,8 @@ object CloudSaves {
             // What was seen in one cloud says nothing about another.
             if (read(g).optString("seenAt", g.origin!!.store.name) != s.name) write(g) { remove("seen") }
             // Nor what was seen with another Steam account: then the user is asked rather than one side overwritten.
-            if (s == StoreId.STEAM) SteamAccounts.current().takeIf { it.isNotEmpty() }?.let { me -> write(g) { if (optString("seenBy", me) != me) remove("seen"); put("seenBy", me) } }
-            return Shelf.store(s).ask(what, Launch.args(g).put("seen", read(g).opt("seen")), "saves") as JSONObject
+            val others = s == StoreId.STEAM && read(g).optString("seenBy").let { it.isNotEmpty() && it != SteamAccounts.current() }
+            return Shelf.store(s).ask(what, Launch.args(g).put("seen", if (others) null else read(g).opt("seen")), "saves") as JSONObject
         }
         var r = from(at)
         if (at == StoreId.EA && r.optString("verdict") == "none") { write(g) { put("keeper", "STEAM") }; r = from(StoreId.STEAM) }
@@ -45,7 +45,7 @@ object CloudSaves {
         val none = r.optString("verdict") == "none"
         if (none != read(g).optBoolean("none")) write(g) { put("none", none) }
         if (none) return r
-        if (what != "cloud_look" || r.optString("verdict") == "same") write(g) { put("seen", r.opt("seen")); put("seenAt", keeper(g).name); put("at", System.currentTimeMillis()); put("both", false); remove("problem") }
+        if (what != "cloud_look" || r.optString("verdict") == "same") write(g) { put("seen", r.opt("seen")); put("seenAt", keeper(g).name); if (keeper(g) == StoreId.STEAM) SteamAccounts.current().takeIf { it.isNotEmpty() }?.let { put("seenBy", it) }; put("at", System.currentTimeMillis()); put("both", false); remove("problem") }
         return r
     }
 
@@ -58,6 +58,8 @@ object CloudSaves {
      */
     fun sync(g: GameEntry, choose: ((Long, Long) -> Side)?) {
         if (!on(g) || Shelf.store(keeper(g)).account == null) return
+        // A game of another kept Steam account: its cloud is that account's, and nothing is said about it here.
+        if (g.origin?.store == StoreId.STEAM && keeper(g) == StoreId.STEAM && runCatching { SteamAccounts.whose(g.origin.app)?.owner }.getOrNull() != null) return
         try {
             val r = ask(g, "cloud_look")
             when (r.optString("verdict")) {

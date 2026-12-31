@@ -1150,5 +1150,6 @@
 "Launch anyway": "Launch anyway",
 "Use {}": "Use {}",
 "Finish downloads and close games first": "Finish downloads and close games first",
-"This game belongs to {}, another of your Steam accounts.": "This game belongs to {}, another of your Steam accounts."
+"This game belongs to {}, another of your Steam accounts.": "This game belongs to {}, another of your Steam accounts.",
+"None of your saved Steam accounts owns this game.": "None of your saved Steam accounts owns this game."
 }

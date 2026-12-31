@@ -302,6 +302,17 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             accounts.saved = com.directgames.stores.Vault("steam-accounts-test", object : com.directgames.stores.Vault.Seal { override fun close(open: ByteArray) = open; override fun open(closed: ByteArray) = closed })
             accounts.saved.write(org.json.JSONObject("""{"2":{"id":"2","token":"b","persona":"Second one"}}"""))
             try {
+                // Only SteamLite needs the owner: told who has the game, or that nobody does.
+                File(Paths.files, "stores").mkdirs()
+                File(Paths.files, "stores/steam-games-2.json").writeText("""[{"app":"77"}]""")
+                assertEquals(null, accounts.whose("0"))
+                assertEquals("Second one", accounts.whose("77")?.owner?.name)
+                assertEquals(null, accounts.whose("88")!!.owner)
+                val game = Shelf.entry(had.first())
+                for ((how, needs) in listOf("lite" to true, "goldberg" to false, "exe" to false)) {
+                    assertEquals(how, needs, accounts.lite(game, how))
+                    assertEquals(how, needs, accounts.lite(game.copy(origin = game.origin!!.copy(options = mapOf("start" to how)))))
+                }
                 rule.onNodeWithText("⇄  player").performClick()
                 rule.waitUntil(5_000) { rule.onAllNodesWithText("Second one").fetchSemanticsNodes().isNotEmpty() }; shot("xmb-accounts")
                 rule.onNodeWithText("Second one").performClick()
