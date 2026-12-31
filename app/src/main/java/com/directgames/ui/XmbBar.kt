@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -45,7 +46,8 @@ private val MARKS = listOf("Home" to R.drawable.home, "Stores" to R.drawable.bag
 @Composable
 internal fun XmbTopBar(now: Int, onPick: (Int) -> Unit, status: @Composable RowScope.() -> Unit) {
     val m = measure()
-    Row(Modifier.fillMaxWidth().padding(start = m.dp(135), end = m.dp(85), top = m.dp(11)), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    // The controller never comes here: it turns these pages with L1 and R1. A finger taps them.
+    Row(Modifier.focusProperties { canFocus = false }.fillMaxWidth().padding(start = m.dp(135), end = m.dp(85), top = m.dp(11)), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Row(horizontalArrangement = Arrangement.spacedBy(m.dp(17)), verticalAlignment = Alignment.CenterVertically) {
             XmbKey("L1")
             for (i in XMB_BAR) {

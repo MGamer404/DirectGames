@@ -173,6 +173,7 @@ fun Home(activity: MainActivity) {
     var opened by remember { mutableStateOf(false) }
     // The store whose games are shown in a grid, XMB only.
     var store by rememberSaveable { mutableStateOf<StoreId?>(null) }
+    SideEffect { activity.covered = store != null }
     LaunchedEffect(page) { if (page != 1) store = null }
     LaunchedEffect(page) { if (page != 0) opened = false }
     var below by rememberSaveable { mutableIntStateOf(XMB_PULL[0]) }

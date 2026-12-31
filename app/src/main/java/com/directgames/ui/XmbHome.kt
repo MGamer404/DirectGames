@@ -8,6 +8,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -88,6 +91,24 @@ internal fun XmbHomeBackdrop(game: GameEntry?, open: Boolean) {
     }
 }
 
+/** A row that follows the controller stops with its chosen card [edge] short of the screen's sides, as it does at both ends under a finger. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun KeepOff(edge: Dp, row: @Composable () -> Unit) {
+    val keep = with(LocalDensity.current) { edge.toPx() }
+    val spec = remember(keep) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = when {
+                offset < keep -> offset - keep
+                // What is wider than the room between stands at its start.
+                offset + size > containerSize - keep -> minOf(offset - keep, offset + size - containerSize + keep)
+                else -> 0f
+            }
+        }
+    }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = row)
+}
+
 /** A row of the games one has, the last played first as a wide card; on the chosen one, A brings its options below it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -131,7 +152,7 @@ internal fun XmbHome(games: List<GameEntry>, front: GameEntry?, search: String, 
         if (games.isEmpty()) Column(Modifier.align(Alignment.Center), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
             Text(if (search.isEmpty()) "Add your first game" else "No games found", color = Color.White, style = MaterialTheme.typography.headlineMedium)
             PillButton("Add game", main = true, focus = card) { does.add() }
-        } else LazyRow(
+        } else KeepOff(edge) { LazyRow(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = floor), list,
             PaddingValues(start = edge, end = if (open) across - edge else edge),
             horizontalArrangement = Arrangement.spacedBy(m.dp(10)), verticalAlignment = Alignment.Bottom, userScrollEnabled = !open,
@@ -161,7 +182,7 @@ internal fun XmbHome(games: List<GameEntry>, front: GameEntry?, search: String, 
                     }
                 }
             }
-        }
+        } }
 
         val g = front
         if (open && g != null) Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(m.dp(299)).padding(start = edge)) {

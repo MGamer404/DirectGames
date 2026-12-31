@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import com.directgames.stores.SteamRatings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -45,6 +47,7 @@ private fun rating(g: GameEntry) = g.origin?.takeIf { it.store == StoreId.STEAM 
  * Everything the account owns at [store], in a grid over the chosen game's background, A to Z. [library]: what is here already,
  * so that an installed game is shown as itself. [covered]: something lies over the grid and has the controller.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun XmbStoreGrid(store: StoreId, library: List<GameEntry>, covered: Boolean, onOpen: (GameEntry) -> Unit, onClose: () -> Unit) {
     val m = measure()
@@ -84,11 +87,13 @@ internal fun XmbStoreGrid(store: StoreId, library: List<GameEntry>, covered: Boo
     // The large picture comes when one stays with a game.
     LaunchedEffect(front?.id) { val g = front ?: return@LaunchedEffect; delay(300); if (!g.art.isFile) withContext(Shelf.few) { Shelf.fetch(g, true) } }
     val card = remember { FocusRequester() }
-    if (!covered && !managing && !searching) FocusFirst(card, Pair(store, games.isEmpty()))
+    val back = remember { FocusRequester() }
+    if (!covered && !managing && !searching) FocusFirst(if (games.isEmpty()) back else card, Pair(store, games.isEmpty()))
     BackHandler(onBack = onClose)
 
     Box(
-        Modifier.fillMaxSize().background(Night).pointerInput(Unit) { detectTapGestures { } }.onPreviewKeyEvent { e ->
+        // What lies underneath is not to be seen: the controller must not get there.
+        Modifier.fillMaxSize().focusProperties { exit = { FocusRequester.Cancel } }.focusGroup().background(Night).pointerInput(Unit) { detectTapGestures { } }.onPreviewKeyEvent { e ->
             when (e.key) {
                 // They turn the pages underneath, which are not to be seen now.
                 Key.ButtonL1, Key.ButtonR1, Key.ButtonL2, Key.ButtonR2 -> true
@@ -103,7 +108,7 @@ internal fun XmbStoreGrid(store: StoreId, library: List<GameEntry>, covered: Boo
         Column(Modifier.fillMaxSize()) {
             // Search in the middle with the account switch beside it; the two sides are as wide as each other, so nothing lies on anything.
             Row(Modifier.fillMaxWidth().height(m.dp(150)).padding(horizontal = m.dp(95)), Arrangement.spacedBy(m.dp(20)), Alignment.CenterVertically) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { Chip(Modifier, "‹  " + Words.of("Back"), onClick = onClose) }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { Chip(Modifier, "‹  " + Words.of("Back"), focus = back, onClick = onClose) }
                 Chip(Modifier.width(m.dp(if (store == StoreId.STEAM) 280 else 480)), if (search.isEmpty()) Words.of("Search") else "$search  ✕", faint = search.isEmpty()) {
                     if (search.isEmpty()) searching = true else search = ""
                 }
@@ -168,11 +173,11 @@ internal fun XmbStoreGrid(store: StoreId, library: List<GameEntry>, covered: Boo
 
 /** A button of the grid's top line. */
 @Composable
-private fun Chip(modifier: Modifier, text: String, faint: Boolean = false, onClick: () -> Unit) {
+private fun Chip(modifier: Modifier, text: String, faint: Boolean = false, focus: FocusRequester? = null, onClick: () -> Unit) {
     val m = measure()
     val shape = RoundedCornerShape(50)
     Box(
-        modifier.choice(shape, 1.04f, onClick = onClick).clip(shape).frost(shape).height(m.dp(72)).padding(horizontal = m.dp(34)),
+        modifier.choice(shape, 1.04f, focus, onClick = onClick).clip(shape).frost(shape).height(m.dp(72)).padding(horizontal = m.dp(34)),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = Color.White.copy(alpha = if (faint) 0.6f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = m.sp(28), style = MaterialTheme.typography.labelLarge) }
 }
