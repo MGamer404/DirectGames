@@ -43,7 +43,7 @@ private val OWN = Palette(
 )
 
 /** Bannerlator's "Charcoal": plain greys and one soft blue. */
-private val CHARCOAL = Palette(
+internal val CHARCOAL = Palette(
     night = Color(0xFF161616), accent = Color(0xFF8AB4FF), second = Color(0xFF8AB4FF), bright = Color(0xFF8AB4FF), onAccent = Color(0xFF06142E),
     surface = Color(0xFF1F1F1F), faint = Color(0xFFC0C0C0), panel = Color(0xFF262626), menu = Color(0xFA2E2E2E), tile = Color(0xFF2A2A2A), chip = Color(0xD92A2A2A),
 )

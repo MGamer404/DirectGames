@@ -26,7 +26,7 @@ class TypingView(context: Context) : View(context), Typist {
     override fun onCreateInputConnection(info: EditorInfo): InputConnection? = if (typing) Typing(this, info) else null
 }
 
-private class Typing(private val view: View, info: EditorInfo) : BaseInputConnection(view, false) {
+internal class Typing(private val view: View, info: EditorInfo) : BaseInputConnection(view, false) {
     init {
         info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         info.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
@@ -52,6 +52,7 @@ private class Typing(private val view: View, info: EditorInfo) : BaseInputConnec
             in '0'..'9' -> KeyEvent.KEYCODE_0 + (lower - '0')
             ' ' -> KeyEvent.KEYCODE_SPACE
             '\n' -> KeyEvent.KEYCODE_ENTER
+            '\t' -> KeyEvent.KEYCODE_TAB
             '-' -> KeyEvent.KEYCODE_MINUS
             '.' -> KeyEvent.KEYCODE_PERIOD
             ',' -> KeyEvent.KEYCODE_COMMA

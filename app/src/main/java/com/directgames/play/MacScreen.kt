@@ -520,6 +520,7 @@ class MacScreen : PlayScreen() {
     // ---- input
 
     private val inGame get() = alive && !menu && !loading && !leaving && !UiForms.isShown && asked == null && editor == null
+    override val typable get() = inGame
 
     private fun release() { pads?.release(); if (::buttons.isInitialized) buttons.release() }
     fun open() { release(); menu = true }
@@ -536,6 +537,11 @@ class MacScreen : PlayScreen() {
     fun keyboard() {
         menu = false
         menuInFront(false)
+        pads?.release(); buttons.release()
+        if (openTyping()) { select = false; start = false } else phoneKeyboard()
+    }
+
+    override fun phoneKeyboard() {
         writes?.typing = true
         getSystemService(InputMethodManager::class.java).let { it.restartInput(hand); it.showSoftInput(hand, 0) }
     }
@@ -569,6 +575,7 @@ class MacScreen : PlayScreen() {
         if (e.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) select = down
         if (e.keyCode == KeyEvent.KEYCODE_BUTTON_START) start = down
         if (inGame && select && start) { select = false; start = false; open(); return true }
+        if (inGame && select && down && e.repeatCount == 0 && e.keyCode == KeyEvent.KEYCODE_BUTTON_X && com.directgames.core.Settings.xmb) { keyboard(); return true }
         if (e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) { if (!down) { if (inGame || UiForms.isShown && !menu) open() else if (menu) close() }; return true }
         if (!inGame) {
             editor?.let { ed -> if (e.keyCode == KeyEvent.KEYCODE_BACK || e.keyCode == KeyEvent.KEYCODE_BUTTON_B) { if (!down) ed.done(); return true } }

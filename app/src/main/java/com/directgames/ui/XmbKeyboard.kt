@@ -76,6 +76,8 @@ private val FIELD = Color(0xFF252525)
 private val KEY = Color(0xFF272727)
 private val SPECIAL = Color(0xFF303030)
 private val EDGE = Color(0xFF3A3A3A)
+// Named, not the look in front: over a running game that is DirectGames'.
+private val ACCENT = CHARCOAL.accent
 
 /** Shift held or pressed once, Caps, and whether R2 is down. */
 private class Keys {
@@ -84,12 +86,14 @@ private class Keys {
     var once by mutableStateOf(false)
     var caps by mutableStateOf(false)
     var trigger = false
+    var select = false
+    var x = false
     val shift get() = held || axis || once
 }
 
-/** The keyboard in a window of its own along the bottom; a tap beside it closes it, a swipe does not. */
+/** The keyboard in a window of its own along the bottom; a tap beside it closes it, a swipe does not. [combo]: Select + X closes it, too. */
 @Composable
-internal fun XmbKeyboardPanel(input: XmbKeyboardInput, onClose: () -> Unit, onSystemKeyboard: () -> Unit) {
+internal fun XmbKeyboardPanel(input: XmbKeyboardInput, onClose: () -> Unit, onSystemKeyboard: () -> Unit, combo: Boolean = false) {
     val keys = remember { Keys() }
     var motion by remember { mutableStateOf<((MotionEvent) -> Unit)?>(null) }
     val heard by rememberUpdatedState(motion)
@@ -108,7 +112,7 @@ internal fun XmbKeyboardPanel(input: XmbKeyboardInput, onClose: () -> Unit, onSy
             onDispose { w.callback = was }
         }
         CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Board(input, keys, onClose, onSystemKeyboard) { motion = it }
+            Board(input, keys, onClose, onSystemKeyboard, combo) { motion = it }
         }
     } }
 }
@@ -124,7 +128,7 @@ private suspend fun PointerInputScope.tapInPlace(tap: () -> Unit) = awaitEachGes
 }
 
 @Composable
-private fun Board(input: XmbKeyboardInput, keys: Keys, onClose: () -> Unit, onSystemKeyboard: () -> Unit, listen: (((MotionEvent) -> Unit)?) -> Unit) {
+private fun Board(input: XmbKeyboardInput, keys: Keys, onClose: () -> Unit, onSystemKeyboard: () -> Unit, combo: Boolean, listen: (((MotionEvent) -> Unit)?) -> Unit) {
     val m = measure()
     val type = input.imeOptions.keyboardType
     val numeric = type == KeyboardType.Number || type == KeyboardType.Phone || type == KeyboardType.Decimal || type == KeyboardType.NumberPassword
@@ -158,12 +162,18 @@ private fun Board(input: XmbKeyboardInput, keys: Keys, onClose: () -> Unit, onSy
             KeyEvent.KEYCODE_BUTTON_L2 -> { keys.held = down; true }
             KeyEvent.KEYCODE_BUTTON_THUMBL -> { if (first) keys.caps = !keys.caps; true }
             KeyEvent.KEYCODE_BUTTON_THUMBR -> true
-            // Held, it goes on deleting.
-            KeyEvent.KEYCODE_BUTTON_X -> { if (down) press(Cap(Role.BACKSPACE)); true }
+            KeyEvent.KEYCODE_BUTTON_SELECT -> { keys.select = down; combo }
+            // Held, it goes on deleting. An X still held from opening the keyboard has no first press here and does nothing.
+            KeyEvent.KEYCODE_BUTTON_X -> {
+                if (first) keys.x = !(combo && keys.select)
+                if (first && !keys.x) close() else if (down && keys.x) press(Cap(Role.BACKSPACE))
+                if (!down) keys.x = false
+                true
+            }
             KeyEvent.KEYCODE_BUTTON_Y -> { if (first) press(Cap(Role.SPACE)); true }
             KeyEvent.KEYCODE_BUTTON_L1 -> { if (down) press(Cap(Role.LEFT)); true }
             KeyEvent.KEYCODE_BUTTON_R1 -> { if (down) press(Cap(Role.RIGHT)); true }
-            KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_START -> { if (first) press(Cap(Role.ACTION)); true }
+            KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_START -> { if (first && !(combo && keys.select)) press(Cap(Role.ACTION)); true }
             KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ESCAPE -> { if (e.action == KeyEvent.ACTION_UP) close(); true }
             else -> false
         }
@@ -192,7 +202,7 @@ private fun Board(input: XmbKeyboardInput, keys: Keys, onClose: () -> Unit, onSy
                 val shown = if (hidden) "•".repeat(value.text.length) else value.text
                 val from = (at - 60).coerceAtLeast(0)
                 Text(
-                    buildAnnotatedString { append(shown.substring(from, at)); withStyle(SpanStyle(color = Cyan, fontWeight = FontWeight.ExtraBold)) { append("|") }; append(shown.substring(at)) },
+                    buildAnnotatedString { append(shown.substring(from, at)); withStyle(SpanStyle(color = ACCENT, fontWeight = FontWeight.ExtraBold)) { append("|") }; append(shown.substring(at)) },
                     color = Color.White, maxLines = 1, overflow = TextOverflow.Clip, fontSize = m.sp(30), style = XmbType.bodyLarge,
                 )
             }
@@ -215,12 +225,12 @@ private fun RowScope.Key(cap: Cap, keys: Keys, newline: Boolean, action: ImeActi
     val press by rememberUpdatedState(onPress)
     val on = cap.role == Role.CAPS && keys.caps || cap.role == Role.SHIFT && keys.shift
     val fill = when {
-        cap.role == Role.ACTION -> Cyan
-        on -> Cyan.copy(alpha = 0.35f)
+        cap.role == Role.ACTION -> ACCENT
+        on -> ACCENT.copy(alpha = 0.35f)
         cap.role == Role.CHAR -> KEY
         else -> SPECIAL
     }
-    val ink = if (cap.role == Role.ACTION) Xmb.palette.onAccent else Color.White
+    val ink = if (cap.role == Role.ACTION) CHARCOAL.onAccent else Color.White
     Box(
         Modifier.weight(cap.wide).fillMaxHeight().then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .onKeyEvent { e -> if (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.ButtonA || e.key == Key.NumPadEnter) { if (e.type == KeyEventType.KeyDown) press(); true } else false }
@@ -232,7 +242,7 @@ private fun RowScope.Key(cap: Cap, keys: Keys, newline: Boolean, action: ImeActi
                     if (cap.role == Role.BACKSPACE) { val again = scope.launch { delay(380); while (true) { press(); delay(55) } }; tryAwaitRelease(); again.cancel() }
                 })
             }
-            .background(fill).then(if (focused) Modifier.background(Cyan.copy(alpha = 0.12f)).border(m.dp(5), if (cap.role == Role.ACTION) Color.White else Cyan) else Modifier),
+            .background(fill).then(if (focused) Modifier.background(ACCENT.copy(alpha = 0.12f)).border(m.dp(5), if (cap.role == Role.ACTION) Color.White else ACCENT) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         val style: TextStyle = XmbType.bodyLarge
