@@ -22,6 +22,8 @@ pub struct Device {
     pub semaphore_fd: ash::khr::external_semaphore_fd::Device,
     pub fence_fd: ash::khr::external_fence_fd::Device,
     pub memory_fd: ash::khr::external_memory_fd::Device,
+    /// Whether the driver has those at all; without them a call would end the program.
+    pub files: bool,
     /// The kinds of memory this driver has.
     kinds: Vec<vk::MemoryPropertyFlags>,
     /// Set when we map memory for a 32-bit game, see memory.rs.
@@ -273,6 +275,7 @@ pub unsafe extern "system" fn create_device(gpu: vk::PhysicalDevice, info: *cons
         semaphore_fd: ash::khr::external_semaphore_fd::Device::new(&instance.raw, &raw),
         fence_fd: ash::khr::external_fence_fd::Device::new(&instance.raw, &raw),
         memory_fd: ash::khr::external_memory_fd::Device::new(&instance.raw, &raw),
+        files: list.contains(&c"VK_KHR_external_memory_fd"),
         kinds: all.memory_types_as_slice().iter().map(|t| t.property_flags).collect(),
         placed: None,
         textures: unpack,
