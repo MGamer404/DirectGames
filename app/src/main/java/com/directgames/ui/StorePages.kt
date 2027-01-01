@@ -189,7 +189,7 @@ private fun WebView.browser(agent: String?) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun StorePage(url: String, agent: String?, reads: Boolean, script: String, modifier: Modifier, onBusy: (Boolean) -> Unit, /** A browser of its own that remembers who is signed in; others forget. */ own: String? = null, /** How many seconds a page is read for. */ times: Int = 8, onPage: (String, String?) -> Unit) = AndroidView({ context ->
+internal fun StorePage(url: String, agent: String?, reads: Boolean, script: String, modifier: Modifier, onBusy: (Boolean) -> Unit, onPage: (String, String?) -> Unit, /** A browser of its own that remembers who is signed in; others forget. */ own: String? = null, /** How many seconds a page is read for. */ times: Int = 8) = AndroidView({ context ->
     val all = FrameLayout(context)
     val apart = own?.takeIf { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
     // Whoever was signed in here before is forgotten.

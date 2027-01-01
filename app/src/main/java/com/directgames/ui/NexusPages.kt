@@ -93,7 +93,7 @@ internal fun NexusSignIn(activity: MainActivity, onClose: () -> Unit, onDone: ()
     }) {
         Text("Sign in. Then ask for your Personal API Key at the end of the page, and copy it.", Modifier.padding(horizontal = 8.dp), color = Color.White, style = MaterialTheme.typography.bodyMedium)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        StorePage(Nexus.KEY_PAGE, null, true, FIELDS, Modifier.fillMaxWidth().heightIn(min = 300.dp).weight(1f).clip(RoundedCornerShape(16.dp)), { busy = it }, own = BROWSER, times = 900) { url, page -> if (page != null && "nexusmods.com" in url) take(page, false) }
+        StorePage(Nexus.KEY_PAGE, null, true, FIELDS, Modifier.fillMaxWidth().heightIn(min = 300.dp).weight(1f).clip(RoundedCornerShape(16.dp)), { busy = it }, { url, page -> if (page != null && "nexusmods.com" in url) take(page, false) }, own = BROWSER, times = 900)
     }
 }
 
@@ -223,10 +223,10 @@ internal fun NexusButtonSheet(g: Nexus.Game, mod: Nexus.Mod, pack: Nexus.Pack, o
     Sheet(mod.name, onClose, scroll = false, width = 720.dp) {
         Text("Tap the slow download on this page. The app does the rest.", Modifier.padding(horizontal = 8.dp), color = Color.White, style = MaterialTheme.typography.bodyMedium)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        StorePage(Nexus.button(g, mod.id, pack.id), null, false, "''", Modifier.fillMaxWidth().heightIn(min = 300.dp).weight(1f).clip(RoundedCornerShape(16.dp)), { busy = it }, own = BROWSER) { url, _ ->
+        StorePage(Nexus.button(g, mod.id, pack.id), null, false, "''", Modifier.fillMaxWidth().heightIn(min = 300.dp).weight(1f).clip(RoundedCornerShape(16.dp)), { busy = it }, { url, _ ->
             val l = Nexus.link(url)
             if (!over && l != null && l.mod == mod.id) { over = true; onLink(l) }
-        }
+        }, own = BROWSER)
     }
 }
 
