@@ -38,6 +38,11 @@ class NexusTest {
         assertEquals("Big\nA & B\n• one", Nexus.plain("[size=5][b]Big[/b][/size]<br />A &amp; B<br />[*]one[img]https://x/y.png[/img]"))
     }
 
+    @Test fun `the kind of a file is read from the file`() {
+        fun of(vararg b: Int) = java.io.File.createTempFile("mod", "").let { f -> f.writeBytes(ByteArray(b.size) { b[it].toByte() }); Nexus.kind(f).also { f.delete() } }
+        assertEquals(listOf("zip", "7z", "rar", null, null), listOf(of(0x50, 0x4b, 3, 4, 0), of(0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c), of(0x52, 0x61, 0x72, 0x21, 0x1a, 7), of(0x4d, 0x5a, 0), of()))
+    }
+
     @Test fun `loading needs a key`() {
         Nexus.ask = { _, _, _ -> fail("nothing is to be asked"); "" }
         assertThrows(Nexus.SignedOut::class.java) { Nexus.address(Nexus.Link("x", 1, 2, null, null)) }

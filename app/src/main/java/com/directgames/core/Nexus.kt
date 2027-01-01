@@ -153,19 +153,27 @@ object Nexus {
 
     /** Loads [pack] and puts it into the game. [stop] is asked all the time. */
     fun install(exe: File, g: Game, mod: Mod, pack: Pack, l: Link, old: Mods.Added? = null, stop: () -> Boolean, at: (Float) -> Unit) {
-        val kind = pack.file.substringAfterLast('.', "").lowercase()
-        if (kind !in setOf("zip", "7z", "rar")) throw IOException("This kind of file cannot be used here")
+        if (pack.file.endsWith(".exe", true)) throw IOException("This kind of file cannot be used here")
         val room = File(Paths.files, "nexus").apply { mkdirs() }
-        val to = File(room, "mod.$kind")
+        // One that was left behind when the app was ended.
+        room.listFiles().orEmpty().filter { it.isFile }.forEach { it.delete() }
+        val to = File(room, "mod")
+        var here = to
         try {
             if (room.usableSpace < pack.bytes + 50_000_000) throw IOException("Not enough space")
             fetch(address(l), to, pack.bytes, stop, at)
             at(1f)
+            // Newer files of the site have no ending in their name, so the file itself is asked.
+            here = File(room, "mod." + (kind(to) ?: throw IOException("This kind of file cannot be used here")))
+            if (!to.renameTo(here)) throw IOException("That did not work")
             // The one before goes only when the new one is here.
             if (old != null) Mods.remove(exe, old)
-            Mods.add(exe, to, mod.name, JSONObject().put("game", g.domain).put("id", g.id).put("mod", mod.id).put("file", pack.id).put("version", pack.version).put("date", pack.date).put("name", pack.name))
-        } finally { to.delete() }
+            Mods.add(exe, here, mod.name, JSONObject().put("game", g.domain).put("id", g.id).put("mod", mod.id).put("file", pack.id).put("version", pack.version).put("date", pack.date).put("name", pack.name))
+        } finally { to.delete(); here.delete() }
     }
+
+    /** What kind of archive [f] is, read from its first bytes. */
+    internal fun kind(f: File): String? = f.inputStream().use { i -> val b = ByteArray(8); val n = i.read(b); String(b, 0, maxOf(n, 0), Charsets.ISO_8859_1) }.let { h -> when { h.startsWith("PK") -> "zip"; h.startsWith("7z\u00bc\u00af") -> "7z"; h.startsWith("Rar!") -> "rar"; else -> null } }
 
     internal class Stopped : IOException("Stopped")
 
