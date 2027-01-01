@@ -3,6 +3,12 @@
 Versions: the owner started the count again on 2026-12-23, 9:09 PM EST. After 0.8.3 comes 0.0.1, then 0.0.2, 0.0.3 and so on, one step each time. Android's version code stays at 23 for all of them until a stable release (owner, 9:10 PM EST); it must never go below 23, or the phone refuses the update.
 
 
+## 2027-01-01 — Films of older games with WMA Pro sound start, MERGED (6:59 PM EST, the owner's word; not released)
+- Why: Super Street Fighter IV - Arcade Edition (32-bit, DirectX 9) stayed black after its first screens: its opening film (dlc/04_ae2/movie/opening/opening.wmv, WMA Pro, 6 channels) never started.
+- Cause: FFmpeg gives the first 25 pieces of that sound no time. Wine counts them as time 0, so all of them go before the first picture, and they need exactly the 50 buffers its reader has: the picture is never handed over. The newer route (media.c, #11) had this right, the one of older games (parser.c) not.
+- Fix: sound without a time starts at the time of its first packet (wine/winegstreamer/parser.c). New packed parts: parts-e6c10f3b (media run 53217598864, parts run 53217818292, app run 53218957438 on 118d6b3f, all green).
+- Proven on the Odin 3 Portal: a test program over all 7 films of the game with sound (before: 50 of 50 buffers used up; now 2), and the owner played it for 228 s. Main before: refs/backup/20270101/main-before-film-sound-time.
+
 ## 2027-01-01 — Mods in a game's options, and a search without a result says so, MERGED (6:53 PM EST, the owner's word; not released)
 - Why: a user asked for switches like Bannerlator's "Prefer game-folder DLLs" (Need for Speed Carbon, dinput8.dll); so far mod loaders beside a game were used by themselves, and nothing showed it. And the owner took a forgotten search ("need for speed") for lost games.
 - Options > Game > Mods: every mod library and .asi with a switch, one for all, "Add" for a .zip, .dll or .asi; what was added can be removed, and the files it replaced come back (core/Mods.kt, ui/ModPages.kt). Off = the file gets another name, so it holds for every Wine; also new: DirectX wrappers (d3d9, dxgi ...), .asi files, and the deeper folder of Unreal games.
