@@ -3,6 +3,11 @@
 Versions: the owner started the count again on 2026-12-23, 9:09 PM EST. After 0.8.3 comes 0.0.1, then 0.0.2, 0.0.3 and so on, one step each time. Android's version code stays at 23 for all of them until a stable release (owner, 9:10 PM EST); it must never go below 23, or the phone refuses the update.
 
 
+## 2027-01-01 — Mods in a game's options, and a search without a result says so (feat/mods, not on main)
+- Why: a user asked for switches like Bannerlator's "Prefer game-folder DLLs" (Need for Speed Carbon, dinput8.dll); so far mod loaders beside a game were used by themselves, and nothing showed it. And the owner took a forgotten search ("need for speed") for lost games.
+- Options > Game > Mods: every mod library and .asi with a switch, one for all, "Add" for a .zip, .dll or .asi; what was added can be removed, and the files it replaced come back (core/Mods.kt, ui/ModPages.kt). Off = the file gets another name, so it holds for every Wine; also new: DirectX wrappers (d3d9, dxgi ...), .asi files, and the deeper folder of Unreal games.
+- An interrupted adding or removing is taken back or can be done again: written down in .directgames-mods/N/mod.json before a file of the game is touched.
+- "Nothing found for ..." with Show all games and Search all my stores. The log names the mods.
 ## 2027-01-01 — Release 0.9.0 (owner, 5:00 PM EST: "good, then release")
 - Owner, 4:45 PM: "prep 0.9.0", "dont forget photos". Version code 50; release text with five pictures, README gone through (Xbox installs confirmed, F1 2020, WowBox64, pull requests' authors).
 - New pictures: xbox-game.jpg (the owner's own), f1.jpg and wowbox64.jpg (Odin 3 Portal, hidden screen, 4878c174's app).

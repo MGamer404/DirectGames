@@ -184,9 +184,9 @@ class CoreTest {
 
     @Test fun `mod loaders beside a game are found`() {
         val d = temp.newFolder("mods")
-        assertEquals(emptyList<String>(), Runner.besideGame(d)); assertEquals(emptyList<String>(), Runner.besideGame(null))
+        assertEquals(emptyList<String>(), Mods.overrides(d)); assertEquals(emptyList<String>(), Mods.overrides(null))
         for (n in listOf("DINPUT8.dll", "Version.DLL", "d3d9.dll", "game.exe")) File(d, n).writeText("x")
-        assertEquals(listOf("version", "dinput8"), Runner.besideGame(d))
+        assertEquals(listOf("version", "dinput8"), Mods.overrides(d))
     }
 
     /** A cabinet with one folder, packed as Microsoft does: blocks of 32 KB that refer to the one before. */
