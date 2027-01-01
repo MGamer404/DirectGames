@@ -4,6 +4,7 @@
 //! into packed formats it does know, or into plain points. The processor does it for the rest. The
 //! game notices nothing.
 
+use crate::slow;
 use crate::convert::{self, Convert, Job, Work};
 use crate::instance::{self, Device, Instance};
 use crate::{log, memory};
@@ -348,6 +349,7 @@ pub unsafe extern "system" fn features1(gpu: vk::PhysicalDevice, out: *mut vk::P
     let Some(i) = instance::latest() else { return };
     (i.raw.fp_v1_0().get_physical_device_features)(gpu, out);
     if needed(&i, gpu) { (*out).texture_compression_bc = vk::TRUE; }
+    if i.sdl { crate::sdl::tell(&mut *out); }
 }
 
 const USES: vk::FormatFeatureFlags = vk::FormatFeatureFlags::from_raw(vk::FormatFeatureFlags::SAMPLED_IMAGE.as_raw() | vk::FormatFeatureFlags::SAMPLED_IMAGE_FILTER_LINEAR.as_raw()
@@ -428,6 +430,7 @@ pub unsafe fn take_feature(info: &mut vk::DeviceCreateInfo, own: &mut vk::Physic
 // ---- images
 
 pub unsafe extern "system" fn create_image(device: vk::Device, info: *const vk::ImageCreateInfo, _: *const vk::AllocationCallbacks, out: *mut vk::Image) -> vk::Result {
+    let _w = slow::watch(slow::What::Image);
     let Some(d) = instance::device(device) else { return vk::Result::ERROR_DEVICE_LOST };
     let mut copy = *info;
     let stand = stand_in(HELP.get().copied().unwrap_or(Help::Processor), d.instance.api, copy.format, copy.image_type);
@@ -593,12 +596,14 @@ unsafe fn copy_in(command: vk::CommandBuffer, source: vk::Buffer, image: vk::Ima
 }
 
 pub unsafe extern "system" fn copy(command: vk::CommandBuffer, source: vk::Buffer, image: vk::Image, layout: vk::ImageLayout, count: u32, regions: *const vk::BufferImageCopy) {
+    let _w = slow::watch(slow::What::Texture);
     let regions = std::slice::from_raw_parts(regions, count as usize);
     if copy_in(command, source, image, layout, regions) { return; }
     if let Some(d) = instance::any_device() { d.raw.cmd_copy_buffer_to_image(command, source, image, layout, regions); }
 }
 
 pub unsafe extern "system" fn copy2(command: vk::CommandBuffer, info: *const vk::CopyBufferToImageInfo2) {
+    let _w = slow::watch(slow::What::Texture);
     let i = &*info;
     let regions: Vec<vk::BufferImageCopy> = std::slice::from_raw_parts(i.p_regions, i.region_count as usize).iter().map(|r| vk::BufferImageCopy {
         buffer_offset: r.buffer_offset, buffer_row_length: r.buffer_row_length, buffer_image_height: r.buffer_image_height,
@@ -616,11 +621,13 @@ fn ours_out(image: vk::Image) -> bool {
 }
 
 pub unsafe extern "system" fn copy_out(command: vk::CommandBuffer, image: vk::Image, layout: vk::ImageLayout, to: vk::Buffer, count: u32, regions: *const vk::BufferImageCopy) {
+    let _w = slow::watch(slow::What::TextureOut);
     if ours_out(image) { return; }
     if let Some(d) = instance::any_device() { d.raw.cmd_copy_image_to_buffer(command, image, layout, to, std::slice::from_raw_parts(regions, count as usize)); }
 }
 
 pub unsafe extern "system" fn copy_out2(command: vk::CommandBuffer, info: *const vk::CopyImageToBufferInfo2) {
+    let _w = slow::watch(slow::What::TextureOut);
     let i = &*info;
     let regions: Vec<vk::BufferImageCopy> = std::slice::from_raw_parts(i.p_regions, i.region_count as usize).iter().map(|r| vk::BufferImageCopy {
         buffer_offset: r.buffer_offset, buffer_row_length: r.buffer_row_length, buffer_image_height: r.buffer_image_height,
@@ -632,6 +639,7 @@ pub unsafe extern "system" fn copy_out2(command: vk::CommandBuffer, info: *const
 // ---- when a command buffer is done with its data
 
 pub unsafe extern "system" fn begin(command: vk::CommandBuffer, info: *const vk::CommandBufferBeginInfo) -> vk::Result {
+    let _w = slow::watch(slow::What::Begin);
     let Some(d) = instance::any_device() else { return vk::Result::ERROR_DEVICE_LOST };
     done(&d, command.as_raw());
     d.raw.begin_command_buffer(command, &*info).err().unwrap_or(vk::Result::SUCCESS)
@@ -639,6 +647,7 @@ pub unsafe extern "system" fn begin(command: vk::CommandBuffer, info: *const vk:
 
 /// The game has told everything: now ours is written that runs before it.
 pub unsafe extern "system" fn end(command: vk::CommandBuffer) -> vk::Result {
+    let _w = slow::watch(slow::What::End);
     let Some(d) = instance::any_device() else { return vk::Result::ERROR_DEVICE_LOST };
     if let (Some(c), Some(mut jobs)) = (&d.convert, state(|s| s.jobs.remove(&command.as_raw()))) {
         let (family, old) = state(|s| {
@@ -659,6 +668,7 @@ fn joined(commands: impl Iterator<Item = u64> + Clone) -> Option<Vec<vk::Command
 }
 
 pub unsafe extern "system" fn submit(queue: vk::Queue, count: u32, infos: *const vk::SubmitInfo, fence: vk::Fence) -> vk::Result {
+    let _w = slow::watch(slow::What::Submit);
     let Some(d) = instance::any_device() else { return vk::Result::ERROR_DEVICE_LOST };
     let mut all = if count == 0 { Vec::new() } else { std::slice::from_raw_parts(infos, count as usize).to_vec() };
     let mut keep = Vec::new();
@@ -672,6 +682,7 @@ pub unsafe extern "system" fn submit(queue: vk::Queue, count: u32, infos: *const
 }
 
 pub unsafe extern "system" fn submit2(queue: vk::Queue, count: u32, infos: *const vk::SubmitInfo2, fence: vk::Fence) -> vk::Result {
+    let _w = slow::watch(slow::What::Submit);
     let Some(d) = instance::any_device() else { return vk::Result::ERROR_DEVICE_LOST };
     let mut all = if count == 0 { Vec::new() } else { std::slice::from_raw_parts(infos, count as usize).to_vec() };
     let mut keep = Vec::new();

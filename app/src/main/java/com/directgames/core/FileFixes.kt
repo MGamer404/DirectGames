@@ -37,7 +37,7 @@ class FileFix(val what: String, val environment: Map<String, String> = emptyMap(
 
         /** [arguments]: what the game is started with so far. */
         fun of(exe: File, game: GameEntry, arguments: List<String>): List<FileFix> =
-            of(Seen(exe, game.origin?.takeIf { it.store == com.directgames.stores.StoreId.STEAM }?.app, game.title ?: game.name, arguments)) + openssl(exe, File(game.folder, "cache"))
+            of(Seen(exe, game.origin?.takeIf { it.store == com.directgames.stores.StoreId.STEAM }?.app, game.title ?: game.name, arguments)) + openssl(exe, File(game.folder, "cache")) + OwnOptions.set(exe, game.folder)
 
         /** An installer the user picked. */
         fun ofInstaller(exe: File): List<FileFix> = if (Programs.isInno(exe)) listOf(FileFix("Inno Setup: exact translation", exact + ("FEX_MULTIBLOCK" to "0"))) else emptyList()
@@ -52,7 +52,8 @@ class FileFix(val what: String, val environment: Map<String, String> = emptyMap(
             FileFix("D3DGear recorder off", libraries(listOf("d3dgear64"))).takeIf { "d3dgear64.dll" in g.files },
             FileFix("Deep Rock Galactic (Xbox): ray tracing off", arguments = listOf("-noraytracing", "-ini:Engine:[/Script/Engine.RendererSettings]:r.RayTracing=False")).takeIf { g.stem == "fsd-wingdk-shipping" && !g.has("-raytracing", "-noraytracing") },
             FileFix("Dragon's Dogma 2: its path for Wine off", arguments = listOf("/WineDetectionEnabled:False")).takeIf { (g.number == "2054970" || g.name == "dragonsdogma2") && !g.has("/WineDetectionEnabled") },
-            FileFix("Final Fantasy VII Rebirth: DirectX 12 level 12_2", level).takeIf { g.stem == "ff7rebirth" || g.stem == "ff7rebirth_" },
+            // It makes mesh pipelines without asking. Our driver shows mesh shaders on an Adreno 7xx only when told to; without them that crashed.
+            FileFix("Final Fantasy VII Rebirth: DirectX 12 level 12_2", level + ("TU_A7XX_DX12U" to "1")).takeIf { g.stem == "ff7rebirth" || g.stem == "ff7rebirth_" },
             FileFix("Hades II: DirectX 12 level 12_2", level).takeIf { g.stem == "hades2" },
             FileFix("Kingdom Come Deliverance II: DirectX 12 level 12_2", level + ("VKD3D_SHADER_MODEL" to "6_9")).takeIf { g.number == "1771300" || g.name == "kingdomcomedeliveranceii" },
             FileFix("Batman Arkham City: exact x87 maths", x87).takeIf { "batmanac.exe" in g.files },
@@ -61,6 +62,9 @@ class FileFix(val what: String, val environment: Map<String, String> = emptyMap(
             FileFix("Batman Arkham Origins: DirectX 9", arguments = listOf("-d3d9")).takeIf { (g.number == "209000" || g.stem == "batmanorigins") && g.arguments.none { it.matches(Regex("[-/]?d3d(?:9|10|11)", RegexOption.IGNORE_CASE)) } },
             FileFix("Detroit Become Human: graphics card check", mapOf("force_vk_vendor" to "0x1002")).takeIf { g.number == "1222140" || g.stem == "detroitbecomehuman" },
             FileFix("Slay the Spire 2: screen reader part off", arguments = listOf("--accessibility", "disabled")).takeIf { g.stem == "slaythespire2" && !g.has("--accessibility") },
+            // Seen on an Adreno 850: .NET stood still while it started, before the first picture. Without its guard for new code, and with Vulkan, it runs.
+            FileFix("Slay the Spire 2: .NET without its guard for new code", mapOf("DOTNET_EnableWriteXorExecute" to "0")).takeIf { g.stem == "slaythespire2" },
+            FileFix("Slay the Spire 2: Vulkan", arguments = listOf("--rendering-driver", "vulkan")).takeIf { g.stem == "slaythespire2" && !g.has("--rendering-driver", "--rendering-method") },
             // Without it the disc check reads a wrong value and ends the game.
             FileFix("SecuROM: x87 addresses kept", mapOf("FEX_JITFEATURES" to "enablex87fip")).takeIf { Programs.sections(g.exe).any { it.name in setOf(".cms_d", ".cms_t", ".securom") } },
         )

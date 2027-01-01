@@ -2,6 +2,143 @@
 
 Versions: the owner started the count again on 2026-12-23, 9:09 PM EST. After 0.8.3 comes 0.0.1, then 0.0.2, 0.0.3 and so on, one step each time. Android's version code stays at 23 for all of them until a stable release (owner, 9:10 PM EST); it must never go below 23, or the phone refuses the update.
 
+## 2026-12-31 — 0.8.8 (version code 48)
+- App build 73f759bd, run 53063090757; parts-a479345c as in 0.8.7. Text: docs/releases/0.8.8.md; README brought up to date.
+- In it since 0.8.7: recordings with sound, Patapon without Steam Input, Silksong saves of other stores and Import in one step, even frame generation in slow games, crash reports in Share log.
+- Open: why Patapon's actions fail to bind with Steam Input; whether slow games on a full graphics chip (FYZ) gain from the new timing; Xav's own save.
+
+## 2026-12-31 — Frame generation in very slow games (fix/slow-frame-generation, merged)
+- Why: Final Fantasy VII Rebirth runs on FYZ's POCO (Adreno 725, 0.8.7) at ~9 fps; "LSFG or WFG doesn't work with the driver". It does: 177-186 pictures in between in ten seconds, 118-128 of them left out as late.
+- Cause (ours, from Bannerlator): `TimelinePacer::schedule` lets the pictures of one game frame take no more than their number + 2.5 refreshes, 46 ms at x4 and 120 Hz. At 107 ms a frame they came 67, 25, 8 and 8 ms apart instead of 27 each, and squeezed together most were overdue before their turn.
+- Now the room is at least the game's own interval. Simulated: 25, 25, 33, 25 ms. From about 17 fps on (x4; x2 above 20) nothing changes. Two tests, the first seen failing before.
+- Measured on the Odin 3 Portal (hidden 60 Hz screen, AIO's cube held at 5 fps, LSFG x4; twice FYZ's refresh time, so the same shape as ~10 fps at 120 Hz; app run 53059287610, all green). How many refreshes 200 pictures stood: before 100 for 1, 50 for 3, 50 for 6 and more; now 200 for 3. Nothing was late there in either version: the graphics chip had time. On FYZ's phone it is full, and that part is not proven.
+- Backup: refs/backup/20261231/main-before-slow-frame-generation. Not released. Bannerlator has the same rule, not changed there.
+- His crashes before were not the driver either: the four failed starts had Box64EC on Extreme, the good one FEX.
+
+## 2026-12-31 — Patapon 1+2 Replay without Steam Input (fix/patapon-steam-input, merged)
+- `NO_INPUT` in steam_start.rs: with "Automatic" this game starts without Steam Input, as nepnep did by hand (then it runs). "On" still switches it on. Not off for all games: Left 4 Dead 2 has no controls without it, and Castle Crashers, which brings its own actions too, runs with it.
+- Test extended (seen failing before the change). Not tried on a device: the owner does not have the game; nepnep has not tried this build yet.
+- HomeTest "a game added by hand starts without a sign-in at Ubisoft or EA" failed now and then: its second round opened Options before the library was read again. It waits now.
+- App run of the branch 53055892002, all green. Backup: refs/backup/20261231/main-before-patapon-steam-input. Not released.
+
+## 2026-12-31 — Crash reports of the games in Share log (feat/crash-reports, merged)
+- Why: Patapon 1+2 Replay (nepnep, motorola signature 27, Adreno 850, 0.8.7) ends after exactly 7 pictures at every start, with two driver families; nothing in the log says where. Another Unity game with DirectX 11 runs there, so it is this game.
+- Tried what Unity really writes, with a program of our own that starts UnityPlayer.dll and reads address 0x10 after ten seconds: no error.log, only `AppData/Local/Temp/<maker>/<game>/Crashes/Crash_<time>/crash.dmp` and a copy of Player.log. "Temp" was left out by `GameLogs`.
+- `CrashDump.kt` reads such a file (Unity, Unreal) and `game-crash.txt` tells the kind of crash, the part and place, what is on the stack, and the parts with their versions. The dump itself is not sent: it holds pieces of the game's memory.
+- Tried on the Odin 3 Portal with the program that crashes (app run 53051026771, all green): "access violation, reading 0x10", "At: Visual Maimai.exe+0x148f", the place it was made to crash. Versions such as 10.0.0.17 were taken for addresses by the cleaning; they are written 10.0.0-17 now.
+- Last app run of the branch 53051857886, all green (with the version numbers changed; that part was not tried on the device again). Backup: refs/backup/20261231/main-before-crash-reports. Not released.
+- **Patapon: it runs with Steam Input off** (nepnep, 6:00 PM EST). `Controller.layout` switches Steam Input on by itself, as the game brings a list of actions; Steam's log then says "Failed to create digital binding" for every action, and the crash follows the controller's arrival. Why is open; games with their own list of actions were never tried here before (Left 4 Dead 2 is found by its engine).
+- Next: a log with Steam Input on and this build; until then the game could be left without Steam Input by itself.
+
+## 2026-12-31 — Screen recordings with the game's sound (feat/record-sound, merged)
+- Why: the owner's recordings of games are silent. 15 of 20 since December 23 have a sound track of pure silence, on the Odin 3 Portal.
+- Cause: Android 10 and newer lets a recorder take an app's sound only when the app allows it, and "no" is what counts for an app with target 28. `dumpsys media.audio_policy` says allowPlaybackCapture=false for com.directgames, true for Bannerlator, which has the line.
+- `android:allowAudioPlaybackCapture="true"` in the manifest.
+- Tried on the Odin 3 Portal with DiRT Showdown (app run 53048037299, all green): a recording started before the game and one started during play both have the game's sound, without a gap in play (-19 and -17 dB on average, -91 before). Android moves the sound off the fast path by itself. Not tried: the Red Magic, games with anti-cheat, Mac games, old consoles. Backup: refs/backup/20261231/main-before-record-sound. Not released.
+
+## 2026-12-31 — Silksong saves of another store's version (fix/saves-other-store, tried, not merged)
+- Why: Xav's save zip from BannerHub was imported, but the game did not load it. Hollow Knight: Silksong keeps its saves in a folder named after the account: the short number at Steam, "default" elsewhere (Team Cherry's help page). Which version he had is not known yet.
+- `Saves.rooms`: when a backup of another app is taken in, such a folder gets the name of the one this copy of the game wrote into last; never started here: "default", or the same number for a Steam copy. Only for Silksong so far.
+- Tried on the Odin 3 Portal with a made-up GameHub zip through the pages: its files lie in "default" after Restore. App run 53044423853, all green.
+- After an import the page showed only a date and "Restore", which was easy to miss: Import now puts the saves into the game right away (owner's word), and the saves from before stay as a backup. While the game runs, both say "Close the game first".
+
+## 2026-12-31 — 0.8.7 (version code 47)
+- App build 8644288d, run 53042696993; parts-a479345c. Text: docs/releases/0.8.7.md; README brought up to date with one new picture (a PlayStation 2 game with its own buttons).
+- In it since 0.8.6: flicker on the Adreno 740 with frame generation and effects, small games fill the display, steady touch buttons, old consoles' own buttons sideways, the game's own log for every game, what a crawling game on Mali waits for, driver 20261231-r4 built in.
+- Open: Silksong's 1x1 window (Xav's next log), Super Meat Boy 3D's DirectX 12 level and Darksiders Genesis (Delta's logs), blinking parts in Resident Evil 3 and flicker in Skyrim with PanVK drivers (dx, Void; both try zenithblue 27.0.0 next).
+
+## 2026-12-31 — Flicker on an Adreno 740, the game's own logs, a one-pixel window, new driver in the app (fix/flicker-and-logs)
+- **Flicker with frame generation and effects** (Alejandro, POCO with a Snapdragon 8 Gen 2, own ROM, GTA V): newer phone drivers for the Adreno 740 lay out compressed pictures in another way than Turnip does by itself. The tester had set `FD_DEV_FEATURES` for the game, but the app's own process, which does upscaling, effects and frame generation, never got it. `core/PackedPictures.kt` finds out which way the phone has (rule from DroidDeck's TpUbwcHint) and tells both; what the user writes himself counts more and now reaches the app, too. Not tried on such a phone yet.
+- **Share log** had the game's own log (Player.log and so on) only for games started through Steam: it looked for the player "steamuser", the others are "xuser". Now all are looked at.
+- **Silksong black** (Xav, Pocket FIT, GOG): the game makes a window of 1x1 at every start. Unity keeps its last size in the registry; `Registry.dropTiny()` drops one below 64 before the start. That this is his cause is a guess, his next log will tell: a small Unity 6000.0.10 program told to be 1x1 still came up at full size.
+- **Driver 20261231-r4** is the one in the app; 0.8.6 still brought 20261228-r2, so an update went back to it until the app was online.
+- Tried on the Odin 3 Portal (app run 53034240660, all green): a Unity program's Player.log comes along, a saved 1x1 is dropped and told in the log, DiRT Showdown as before. Backup: refs/backup/20261231/main-before-flicker-and-logs. Not released.
+
+## 2026-12-31 — Small games fill the display, steady touch buttons, the log says why a game crawls (fix/slow-and-small, merged)
+- Why: Skyrim (32-bit, DirectX 9) on a Mali-G57 (Void, Infinix X6711): one picture a second in play, menus at 200; its 640x480 window stood in the corner of the display; touch buttons "flickered like crazy" with keyboard and mouse. Issue #29 has small games, too.
+- **Small games** (`Desktop::lone`, `fit_part`): a game much smaller than the desktop that is alone on it fills the display after a second, title bar outside; back at once when another window opens. Not on the bare desktop. `seen()` hands Android only what lies on the display, as it moves layers that begin outside back into it.
+- **Touch buttons** (`Steady`): what is plugged in counts for three seconds after it was last seen. A guess at the cause, not confirmed by the tester.
+- **Slow report:** `native/dgvk/src/slow.rs` (DG_WATCH=1, set by itself where Turnip is not used) writes every ten seconds what the calls into the driver took while fewer than eight pictures a second come; `Runner.slow()` looks at the game's threads after eight seconds below 5 pictures, three times at most (slow.txt).
+- **What it told:** in Skyrim "present" took ~900 ms each time, inside the phone's own Mali driver (r32p1). With FristOneRR's PanVK v4.0.1 (DXVK 2.4.1) and DG_WAIT=1 the same scene runs at ~27, for 7 minutes. Which of the two it takes is open.
+- Tried on the Odin 3 Portal: an own 640x480 test game fills the display and its waits are told right; Knights of the Old Republic and DiRT Showdown as before. App run of the branch 53006477054 green. Backup: refs/backup/20261231/main-before-slow-and-small. Not released.
+- **Next:** offer the PanVK driver by one tap when a game crawls in the phone's Mali driver.
+
+## 2026-12-31 — Old consoles have their own buttons sideways, too (main, 12:31 PM EST)
+- Wish of a Mali tester (Telegram): a PlayStation 2 should show a triangle, not Y. `Kit.across` (retro/Upright.kt) arranges the sets of upright mode where a whole controller has its buttons; PlayStation's signs are drawn (`Control.SIGNS`), Super Nintendo, N64, GameCube and Dreamcast have their colours, the others white letters (upright as well).
+- None lies on another at any size; layouts of the user's own, real controllers and PC games are as before.
+- Device-proven on the Odin: PS2 (pressed: Start, D-pad, cross), PSP, SNES, Game Boy, GBA, Mega Drive, N64, Dreamcast. App run 53002175818, all green. Main before: refs/backup/20261231/main-before-retro-buttons.
+- Lesson: the first build passed every test and still showed the old buttons, because the screen set its layout at the start by itself (RetroScreen.onCreate).
+
+## 2026-12-31 — 0.8.6 (version code 46)
+- App build e96d3177, run 52995239385, all green; parts-d330d29c. Text: docs/releases/0.8.6.md; README brought up to date with three new pictures.
+- Tried as a test version on the Odin 3 Portal: update over 0.8.5, library, the recommended driver 20261231-r4 fetched by itself, Knights of the Old Republic and DiRT Showdown to their menus.
+- Known: the shader builder crashes at the end of its parts with drivers 20261230-r4 and 20261231-r4 (tu_CreateGraphicsPipelines, NULL + 0x158); the games run, a few shaders are built later.
+
+## 2026-12-31 — The question about controllers can be switched off (main, 10:24 AM EST)
+- Third answer "Don't ask for any game" (`Settings.askKeys`); the way back is Settings > Controls > "Ask when a game has no controller support".
+- With a real keyboard connected the question does not come (`PadAsk.keyboard`). Not remembered, so it comes once that is unplugged.
+- All three device-proven on the Odin (keyboard simulated). App run 52989084319, all green. Main before: refs/backup/20261231/main-before-pad-ask-off.
+
+## 2026-12-31 — Final Fantasy VII Rebirth on an Adreno 7xx: mesh shaders (fix/ff7-adreno7xx, merged)
+- Why: the game built its shaders, then stood still or closed (FYZ, POCO with an Adreno 725, 0.8.3); the log has "vkCreateGraphicsPipelines Exception 0xc0000005" with every translator. In DroidDeck it runs.
+- Cause: the game makes mesh pipelines without asking. Our Android driver shows mesh shaders only on an Adreno 8xx; without them vkd3d-proton gives such a pipeline no layout (state.c), and the driver crashes on it. Reproduced on a Pocket FIT (Adreno 750) and an Odin 3 with a small test program.
+- Built: Banners-Turnip A8xx 877f7d08 turns mesh shaders and wave32 on for an Adreno 7xx with TU_A7XX_DX12U=1 (AIO, from the release after v27.0.0-20261231-r3 on). The game's rule sets that (f384c2a3); older drivers do not know it and stay as they were.
+- Test program on the Pocket FIT with the new driver: mesh shaders draw right with the switch, as before without it. The game itself NOT tried; the tester has Banners-AIO-FF7-test-6bec1088.zip.
+- App run 52985244890 green. Backup: refs/backup/20261231/main-before-ff7-adreno7xx. Not released. **Next:** the tester's answer; online/recommended.json has to name a driver that has the switch (now 20261230-r4, without).
+- 10:40 AM EST: Banners-Turnip v27.0.0-20261231-r4 knows the game by its name (ff7rebirth*.exe), so 0.8.5 needs no variable. It is the recommended driver now (online/recommended.json; the Linux one stays at 20261230-r4). Tried on the Odin 3, as the app fetches it: DiRT Showdown and Horizon Zero Dawn to their menus, Noita; no chip faults. Pocket FIT: mesh shaders only for that name or with the variable at 1. Way back: the old lines.
+## 2026-12-31 — KOTOR's black world, controller layouts, "Switch to" (main, 10:05 AM EST)
+- Knights of the Old Republic 1 + 2: with the game's own "Frame Buffer Effects" only menus and texts were seen. `core/OwnOptions.kt` sets `Frame Buffer=0` once; what the player changes later stays. KOTOR 1 device-proven on the Odin, KOTOR 2 not tried.
+- `PadMap.made`: a layout "For this game" for both (walk, camera with the right mouse button, talks and menus). Proven with a simulated controller from the main menu to the first room.
+- `PadAsk`: before a game without controller support starts, the buttons as keys are offered once. Only where the store's page is certain and tells about controllers (Steam, GOG). "Buttons as keys" stands at the top of Controls.
+- Tasks: "Switch to" (#34), also for a covered or minimised window. Console windows have none (they belong to conhost).
+- App run 52986501391, all green; parts-d330d29c. Main before: refs/backup/20261231/main-before-pad-layouts.
+- Open: a click on a covered window does not raise it (Wine: a window that is its program's active one stays where it is; `pActivateWindow` is not used by our display part). KOTOR stays black after being minimised, its own weakness.
+
+## 2026-12-31 — Hades and other games that try a graphics device no longer close on Mali (fix/mali-first-device, merged)
+- Why: Hades closed after 6 s without a picture on a Mali-G57 (Void, Infinix X6711, 0.8.3). All logs end inside vkDestroyDevice, most with "FORTIFY: pthread_mutex_lock called on a destroyed mutex".
+- Cause: the shaders that convert PC textures are built ahead on a thread of their own, with our pipeline cache. When a device went away the cache was destroyed first and the thread was waited for afterwards. A game that makes a device to try and drops it at once hits that every time. Only where textures are converted (Mali and the like).
+- Built (bd87ff4e): the thread stops before the cache goes; the cache belongs to the newest device only, an older one that still lives neither uses nor destroys it; saving and destroying it shut each other out.
+- Proven with a new test (a_device_can_go_at_once, DG_CHIP=1) on an Odin 3's own driver, conversion switched on: old code died with the tester's exact words 6 of 6 times, new code 0 of 6, 51 devices each. NOT tried on a Mali phone or with Hades itself; the tester's app is DirectGames-Ludashi-Hades-test-bd87ff4e.apk.
+- App run 52982591778 green. Backup: refs/backup/20261231/main-before-mali-first-device. Not released. **Next:** the tester's answer.
+
+## 2026-12-31 — Two testers' games: SDL 3 on Mali, Windows' usual fonts (feat/sdl-clip, feat/windows-fonts; merged)
+
+- **Why:** Fields of Mistria ended without a picture on a Mali-G610 (BigBlackClark0318); Dead Frontier 2 answered every e-mail address with "must be between 3 and 255 characters long" (Odonic).
+- **SDL 3 (bc6b1760, feat/sdl-clip):** SDL's graphics part turns down a driver without clip distances, newer ones also one that cannot write from the vertex stage. That Mali driver has neither. Programs that name themselves "SDLGPU" are now told both are there, and the driver is not asked for them (native/dgvk/src/sdl.rs).
+  - Proven on the Red Magic with a driver made to look so (tmp/sdl-proof) and a small test program: without the fix SDL 3.2.0 and 3.4.22 find no device and the app says "The game ended before it showed a picture"; with it both show all 200 pictures. NOT tried on a Mali phone; a shader that really uses clip distances is not covered.
+- **Fonts (92ae07eb, feat/windows-fonts, has the other fix too):** the game puts each letter into a hidden text field and measures it; without Arial all are nothing wide, and it shows the message about the length. Every game's Windows now has Arial, Times New Roman and Courier New: the Liberation fonts 2.1.5 under those names (pack/fonts.py), as in Proton. A font the game brought stays. The app grows by about 2.3 MB.
+  - Proven on the Red Magic with Dead Frontier 2: the same typed text gave the old message in 0.8.5 and "The email you have entered is not valid" with the fonts, which is right for "abcdef". A real sign-in was not tried.
+- **CI:** app 52971877132, 52975050936, joined with main 52979028371 green; the joined app tried again on the Red Magic (same right answer from Dead Frontier 2). Backup: refs/backup/20261231/main-before-windows-fonts. Not released. **Next:** both testers' answers.
+
+## 2026-12-31 — KOTOR 1 and 2 have a picture; games that hide themselves are helped once (feat/old-directdraw, merged)
+- Why: issue #13, KOTOR runs (120 to 600 pictures a second) and nothing is to be seen. The owner has KOTOR 1 on an Odin 3: the same, in Bannerlator too.
+- Cause (WINEDEBUG=+win,+message): the films are shown with DirectDraw on a thread of their own and never reach the screen. The game's new main window takes the foreground while a film starts; the film player keeps "not active" and posts WM_ACTIVATEAPP(0) to the main window when it ends; the game calls ShowWindow(SW_MINIMIZE), and there is no taskbar to bring it back.
+- cnc-ddraw as DirectDraw wrapper cures it (3 of 3), D7VK and dd7to9 do not. The first film (LucasArts, 8 s) then has sound but no picture, as the screen already has its size and the game does not set it: `fake_mode=640x480x16` for swkotor and swkotor2 in ddraw.ini.
+- Built: DirectX.needed (both games get it by themselves, the user's own choice counts more), DirectX.told (the ini lines), a count of pictures of hidden windows in dgscreen. A 32-bit game that draws into a hidden window for 4 s before its first picture is started once more with cnc-ddraw, and keeps it (cache/ddraw.txt). Loading screen: no 0.8 s wait when the last start built fewer than 40 shaders, the full bar stands 0.1 s instead of 0.25.
+- App run 52973150890 (a0a9ebad) all green. Odin 3 Portal: KOTOR without any setting shows all three films and the menu; a renamed copy the app does not know is started again by itself and gets to the menu; DiRT Showdown, Noita and AIO start as before. KOTOR 2 not tried (no copy); playing beyond the menu not tried.
+- Backup: refs/backup/20261231/main-before-old-directdraw. Not released.
+
+## 2026-12-31 — Pull requests #35, #36, #37 merged (all by poyrazmuhasebe)
+- #35 Slay the Spire 2: .NET without its guard for new code, and Vulkan (issue #33). #36 tiles keep their column, late Retro sound is dropped at once (#22). #37 "Add to home screen" (#30); other apps may start a game of the library by its id, wanted for frontends (#25).
+- Joined build 890988ad, app run 52962642395 green, same tree as main 47e5a880. Odin 3 Portal: recomps grid four rows down and three up in one column; PLAY with the app closed starts the game, with another one running that one comes back; Retro (Master System) with 2x and back: "0 times too much". Not tried: Android's own question where to put the icon.
+- Issues #20, #24, #30, #33 closed. Open and looked at: #13 KOTOR 2, our screen part takes its window for hidden (runs at 122 a second, nothing shown); likely the same root as #34 (a minimized window never comes back).
+- Backup: refs/backup/20261231/main-before-pr35-37. Not released.
+
+## 2026-12-31 — Saves for Mac games can be imported (fix/mac-saves, merged)
+- Why: K2BP could not import a Cyberpunk 2077 save (Mac version) exported from the standalone Machlator app. The import only knew Windows folders: a Mac's file held "no saves", a Windows save went where a Mac game never looks.
+- Built: core/MacSaves.kt. A Mac's own folders; Machlator's export (home/... with manifest.json); saves of the Windows version by Steam's public cloud rules for Cyberpunk and Hades, for other games by the folders the game has already made. Never into another save's folder. "Export for Bannerlator" is not offered for Mac games. One new text in all languages.
+- App run 52960173407 (0f9fc95c) all green. Odin 3 Portal, 45d6c7f5, DEFCON: a Mac's file and one with Windows folders both landed in the right place through the Saves page. Machlator's export: tests only. Cyberpunk itself not tried here; K2BP gets a test app.
+- Also: the tester with Control (translator fix, below) confirmed at 6:55 AM that it works.
+- Backup: refs/backup/20261231/main-before-mac-saves. Not released.
+
+## 2026-12-31 — Translator: games no longer close while translated code is kept (feat/translator-fix, merged)
+- Why: Control (Windows) closed in its display settings for a tester (OnePlus, Adreno 830, 0.8.5). wine.log: "unwind made no progress at pc 5ffbb971e8" = FEX 2612, DiskCache::Store, right after a memcpy.
+- Cause: a piece of translated code is kept together with the PC code it was made from. FEX copied that from its first to its last byte, so also a page in between that the program had closed. Own test (a jump over such a page): crash with the same words with FEX 2612, none with FEX_DISKCACHE=0, none with the new one.
+- Built: FEX 2612.1 with DroidDeck's changes (translator.yml, run 52655351883; the fix itself is 0039 by Dmage22 and 0047 by maxjivi05) instead of the PPA build of 2612. pack/parts.json, parts-20438246. No ARMv8.1 atomics in it, so older processors keep working.
+- App run 52954908221 green (1cb37263). Odin 3 Portal: the update puts the new part in and takes the old one away; DiRT Showdown (32-bit), Ninja Gaiden and Mewgenics (64-bit) start and draw (Mewgenics shows black for its first ~50 s, with the old translator, too). Own speed test: every step as fast as before; the old one hung in its second round, the new one not (cause not looked into).
+- Games translate their code once more after the update. Control itself was not tried here; the tester gets a test app.
+- Backup: refs/backup/20261231/main-before-translator-fix. Not released.
+
 ## 2026-12-30 10:15 PM EST — Hidden folders when a game is added (pull request #32, main, NOT released)
 - Issue #24: the file picker left out everything whose name starts with a dot. Written by the helper in Discord on the owner's word, tried and merged on his word (10:12 PM).
 - The pickers of Add game (games folder, .exe, Mac folder and .dmg) list such names after the others; every other picker leaves them out as before. The search in a games folder still goes past hidden folders inside it, so trash and caches do not turn up as games.

@@ -18,8 +18,8 @@ import com.directgames.retro.Consoles.Y
 import kotlin.math.min
 
 /**
- * The buttons below the picture when the phone is held upright: only those the console's own controller has, under
- * the names they have there. All by libretro's numbers.
+ * The buttons of an old console on the screen: only those its own controller has, under the names they have there. Upright
+ * they lie below the picture, sideways where the thumbs rest. All by libretro's numbers.
  */
 class Kit(
     /** One, two, three in a row, four around a middle, or two rows of three (the upper one first). */ val faces: List<Pair<Int, String>>,
@@ -27,6 +27,7 @@ class Kit(
     /** The stick lies where the thumb rests, the cross below it. */ val stickFirst: Boolean = false, val stick: Boolean = false, val second: Boolean = false,
     /** A second cross, up, right, down, left. */ val cross: List<Int> = emptyList(), val select: Boolean = true,
     /** The numbers are those of a real controller's buttons (play/Controls.kt), not libretro's. */ val plain: Boolean = false,
+    /** The colours of [faces], where they are not white. */ val inks: List<Long> = emptyList(), /** Its sticks can be pressed. */ val thumbs: Boolean = false,
 ) {
     private val low get() = stick || second || cross.isNotEmpty()
 
@@ -38,9 +39,7 @@ class Kit(
     /** On a screen of [w] x [h] dp whose picture ends at [top]. */
     fun controls(console: String, w: Float, h: Float, size: Float, top: Float): List<Control> {
         val s = min(scale(w, size), ((h - top) / needs).coerceAtLeast(0.4f))
-        val map = if (plain) IntArray(0).toList() else RetroPad.map(console).toList()
-        // What the user has put on another button is pressed there.
-        fun act(t: Int): Int { if (plain) return Act.PAD or t; val i = map.indexOf(t).takeIf { it >= 0 } ?: RetroPad.OURS.indices.firstOrNull { RetroPad.usual(console, it) == t } ?: 0; return if (i < 10) Act.PAD + i else if (i < 12) Act.TRIGGER + i - 10 else Act.CROSS + i - 12 }
+        val act = acts(console)
         fun b(t: Int, n: String, x: Float, y: Float, r: Float, wide: Float = 0f) = Control("$t", Kind.BUTTON, listOf(act(t)), x, y, r * s, wide * s, n)
         // Room that is left lifts them off the lower edge.
         val lift = (((h - top) / s - needs) * 0.5f).coerceIn(0f, 80f)
@@ -53,9 +52,9 @@ class Kit(
         if (stickFirst) { out += stick("LS", Act.STICK_L, 86f * s, main, 56f); out += cross(inner, under, 46f) }
         else { out += cross(84f * s, main, 62f); if (stick) out += stick("LS", Act.STICK_L, inner, under, 46f) }
         if (second) out += stick("RS", Act.STICK_R, w - inner, under, 46f)
-        if (cross.isNotEmpty()) out += Control("cross2", Kind.CROSS, cross.map(::act), w - inner, under, 46f * s)
+        if (cross.isNotEmpty()) out += Control("cross2", Kind.CROSS, cross.map(act), w - inner, under, 46f * s)
 
-        fun face(i: Int, dx: Float, dy: Float, r: Float, x: Float = 90f) { val (t, n) = faces[i]; out += b(t, n, w - (x - dx) * s, main + dy * s, r) }
+        fun face(i: Int, dx: Float, dy: Float, r: Float, x: Float = 90f) { val (t, n) = faces[i]; out += b(t, n, w - (x - dx) * s, main + dy * s, r).copy(ink = ink(i)) }
         when (faces.size) {
             1 -> face(0, 0f, 0f, 42f)
             2 -> { face(0, -36f, 20f, 33f); face(1, 35f, -20f, 33f) }
@@ -72,28 +71,73 @@ class Kit(
         if (plain) { out += b(8, "L3", w / 2 - 128f * s, low(34f), 15f); out += b(9, "R3", w / 2 + 128f * s, low(34f), 15f) }
         return out + menu(w, h, s).copy(y = low(34f))
     }
+
+    /** White, unless the console has colours there; a PlayStation's signs have theirs themselves. */
+    private fun ink(i: Int): Int? = if (plain || faces[i].second in Control.SIGNS) null else (inks.getOrNull(i) ?: 0xFFE6ECF5).toInt()
+
+    /** What presses a button of the console: what the user has put on another one is pressed there. */
+    private fun acts(console: String): (Int) -> Int {
+        if (plain) return { Act.PAD or it }
+        val map = RetroPad.map(console).toList()
+        return { t ->
+            val i = map.indexOf(t).takeIf { it >= 0 } ?: RetroPad.OURS.indices.firstOrNull { RetroPad.usual(console, it) == t } ?: 0
+            if (i < 10) Act.PAD + i else if (i < 12) Act.TRIGGER + i - 10 else Act.CROSS + i - 12
+        }
+    }
+
+    /** Sideways, over the picture: each at the place where a whole controller has it (play/Controls.kt). */
+    fun across(console: String, w: Float, h: Float, size: Float): List<Control> {
+        // As large as the user likes, but none on another.
+        val wide = stick || second || cross.isNotEmpty(); val high = left.size > 1 || right.size > 1
+        val s = min(size * min(min(h / 440f, 1.15f), w / 736f), min(w / if (wide) 736f else 580f, h / if (high) 376f else 352f))
+        val act = acts(console)
+        fun low(y: Float) = h - y * s
+        fun b(t: Int, n: String, x: Float, y: Float, r: Float, wide: Float = 0f) = Control("$t", Kind.BUTTON, listOf(act(t)), x, y, r * s, wide * s, n)
+        val out = ArrayList<Control>()
+        // The triggers on top, the others below them; one alone lies between.
+        fun side(all: List<Pair<Int, String>>, x: Float) { for ((t, n) in all) { val top = t == L2 || t == R2; out += if (all.size == 1) b(t, n, x, 58f * s, 23f, 28f) else b(t, n, x, (if (top) 36f else 90f) * s, if (top) 23f else 20f, if (top) 26f else 28f) } }
+        side(left, 66f * s); side(right, w - 66f * s)
+        fun cross(x: Float, y: Float, r: Float) = Control("cross", Kind.CROSS, Act.four(Act.CROSS), x * s, low(y), r * s)
+        if (stick) { out += Control("LS", Kind.STICK, Act.four(Act.STICK_L), 98f * s, low(190f), 60f * s); out += cross(222f, 78f, 58f) } else out += cross(98f, 176f, 68f)
+        if (second) out += Control("RS", Kind.STICK, Act.four(Act.STICK_R), w - 222f * s, low(78f), 54f * s)
+        if (cross.isNotEmpty()) out += Control("cross2", Kind.CROSS, cross.map(act), w - 222f * s, low(78f), 58f * s)
+        fun face(i: Int, dx: Float, dy: Float, r: Float) { val (t, n) = faces[i]; out += b(t, n, w - ((if (faces.size == 3 || faces.size == 6) 110f else 98f) - dx) * s, low(190f - dy), r).copy(ink = ink(i)) }
+        when (faces.size) {
+            1 -> face(0, 0f, 14f, 42f)
+            2 -> { face(0, -38f, 28f, 35f); face(1, 38f, -16f, 35f) }
+            3 -> for (i in 0..2) face(i, (i - 1) * 64f, (1 - i) * 18f + 10f, 30f)
+            4 -> { val d = 47f; face(0, 0f, d, 28f); face(1, d, 0f, 28f); face(2, -d, 0f, 28f); face(3, 0f, -d, 28f) }
+            else -> for (i in 0..5) face(i, (i % 3 - 1) * 60f, (if (i < 3) -33f else 31f) + (1 - i % 3) * 9f, 27f)
+        }
+        if (thumbs) { out += b(L3, "L3", 226f * s, low(164f), 17f); out += b(R3, "R3", w - 226f * s, low(164f), 17f) }
+        if (select) out += b(Consoles.SELECT, "Select", w / 2 - 62f * s, low(26f), 13f, 13f)
+        out += b(Consoles.START, "Start", w / 2 + 62f * s, low(26f), 13f, 13f)
+        return out + menu(w, h, s)
+    }
 }
 
-/** Old consoles with the phone held upright. */
+/** Old consoles, and with the phone held upright PC games, too. */
 object Upright {
     private fun two(l: String = "B", r: String = "A") = listOf(B to l, A to r)
     private fun four(down: String, right: String, left: String, up: String) = listOf(B to down, A to right, Y to left, X to up)
     private val L_ = listOf(L to "L"); private val R_ = listOf(R to "R")
     private val nintendo = four("B", "A", "Y", "X")
     private val sony = four("✕", "○", "□", "△")
+    // Of the letters on the controllers: A, B, X, Y of a Super Nintendo and so on, as [Kit.faces] has them.
+    private val snes = listOf(0xFFFFD04D, 0xFFFF6464, 0xFF6BD36B, 0xFF7CB2FF); private val dream = listOf(0xFFFF6464, 0xFF7CB2FF, 0xFFFFD04D, 0xFF6BD36B)
     private val sega = listOf(L to "X", X to "Y", R to "Z", Y to "A", B to "B", A to "C")
 
     private val all = mapOf(
         "nes" to Kit(two()), "fds" to Kit(two()), "gb" to Kit(two()), "gbc" to Kit(two()), "gba" to Kit(two(), L_, R_),
-        "snes" to Kit(nintendo, L_, R_), "nds" to Kit(nintendo, L_, R_),
+        "snes" to Kit(nintendo, L_, R_, inks = snes), "nds" to Kit(nintendo, L_, R_),
         "virtualboy" to Kit(two(), L_, R_, cross = listOf(L2, R3, L3, R2)),
-        "n64" to Kit(listOf(Y to "B", B to "A"), listOf(L to "L", L2 to "Z"), R_, stickFirst = true, stick = true, second = true, select = false),
-        "gamecube" to Kit(listOf(A to "A", X to "X", B to "B", Y to "Y"), listOf(L2 to "L"), listOf(R2 to "R", R to "Z"), stickFirst = true, stick = true, second = true, select = false),
-        "wii" to Kit(listOf(A to "A", B to "B", X to "X", Y to "Y"), listOf(L to "L", L2 to "L2"), listOf(R to "R", R2 to "R2"), stick = true, second = true),
-        "psx" to Kit(sony, listOf(L to "L1", L2 to "L2"), listOf(R to "R1", R2 to "R2"), stick = true, second = true),
-        "ps2" to Kit(sony, listOf(L to "L1", L2 to "L2"), listOf(R to "R1", R2 to "R2"), stick = true, second = true),
+        "n64" to Kit(listOf(Y to "B", B to "A"), listOf(L to "L", L2 to "Z"), R_, stickFirst = true, stick = true, second = true, select = false, inks = listOf(0xFF6BD36B, 0xFF7CB2FF)),
+        "gamecube" to Kit(listOf(A to "A", X to "X", B to "B", Y to "Y"), listOf(L2 to "L"), listOf(R2 to "R", R to "Z"), stickFirst = true, stick = true, second = true, select = false, inks = listOf(0xFF6BD36B, 0xFFE6ECF5, 0xFFFF6464, 0xFFE6ECF5)),
+        "wii" to Kit(listOf(A to "A", B to "B", X to "X", Y to "Y"), listOf(L to "L", L2 to "L2"), listOf(R to "R", R2 to "R2"), stick = true, second = true, thumbs = true),
+        "psx" to Kit(sony, listOf(L to "L1", L2 to "L2"), listOf(R to "R1", R2 to "R2"), stick = true, second = true, thumbs = true),
+        "ps2" to Kit(sony, listOf(L to "L1", L2 to "L2"), listOf(R to "R1", R2 to "R2"), stick = true, second = true, thumbs = true),
         "psp" to Kit(sony, L_, R_, stick = true),
-        "dreamcast" to Kit(four("A", "B", "X", "Y"), listOf(L2 to "L"), listOf(R2 to "R"), stickFirst = true, stick = true, select = false),
+        "dreamcast" to Kit(four("A", "B", "X", "Y"), listOf(L2 to "L"), listOf(R2 to "R"), stickFirst = true, stick = true, select = false, inks = dream),
         "saturn" to Kit(listOf(Y to "X", X to "Y", L to "Z", B to "A", A to "B", R to "C"), listOf(L2 to "L"), listOf(R2 to "R"), stick = true, select = false),
         "genesis" to Kit(sega), "segacd" to Kit(sega), "sega32x" to Kit(sega),
         "mastersystem" to Kit(two("1", "2"), select = false), "gamegear" to Kit(two("1", "2"), select = false), "sg1000" to Kit(two("1", "2"), select = false),
@@ -106,7 +150,7 @@ object Upright {
         "wonderswan" to Kit(two(), cross = listOf(R2, R, L2, L)),
     )
     /** For a console that is not named here: everything. */
-    private val whole = Kit(nintendo, listOf(L to "L", L2 to "L2"), listOf(R to "R", R2 to "R2"), stick = true, second = true)
+    private val whole = Kit(nintendo, listOf(L to "L", L2 to "L2"), listOf(R to "R", R2 to "R2"), stick = true, second = true, thumbs = true)
 
     /** PC games: a whole controller, the sticks where the thumbs rest. */
     val pc = Kit(listOf(0 to "A", 1 to "B", 2 to "X", 3 to "Y"), listOf(4 to "L1", 0x10 to "L2"), listOf(5 to "R1", 0x11 to "R2"), stickFirst = true, stick = true, second = true, plain = true)
@@ -120,6 +164,9 @@ object Upright {
     fun gap(left: Float, buttons: Boolean) = if (buttons) left - min(left * 0.5f, 80f) else left
 
     fun of(console: String, core: String = ""): Kit = if (core == "yabasanshiro") yaba else all[console] ?: whole
+
+    /** The same with the phone held sideways. */
+    fun across(console: String, core: String) = Layout(Layout.PAD, "Controller", emptyList(), built = { w, h, size -> of(console, core).across(console, w, h, size) })
 
     /** As a layout like any other; [top]: where the picture ends, in dp. */
     fun layout(console: String, core: String, top: () -> Float) = Layout(Layout.PAD, "Controller", emptyList(), built = { w, h, size -> of(console, core).controls(console, w, h, size, top()) })

@@ -55,6 +55,7 @@ import com.directgames.core.Mac
 import com.directgames.core.Pace
 import com.directgames.core.PartType
 import com.directgames.core.Paths
+import com.directgames.core.PackedPictures
 import com.directgames.core.Phone
 import com.directgames.core.Runner
 import com.directgames.core.Settings
@@ -242,6 +243,7 @@ class MacScreen : PlayScreen() {
                 e.nativeSetPlayerArgs(Runner.split(entry.arguments).toTypedArray())
                 e.nativeSetUserEnv(Runner.variables(entry.variables).map { "${it.key}=${it.value}" }.toTypedArray())
                 ui.post { pads = Pads(this, pad, keys = PadKeys.ToGame({ arrow.used = true }) { if (inGame) keyboard() }).apply { connect() } }
+                PackedPictures.here(entry)
                 val driver = Components.chosen(PartType.DRIVER, entry.parts[PartType.DRIVER])?.let { Components.driverFile(it.dir) }
                 val data = Mac.data(entry).apply { mkdirs() }
                 val code = e.nativeRunGame(
@@ -334,6 +336,7 @@ class MacScreen : PlayScreen() {
             }
             Screen.refresh(hz, shown.toFloat())
             val shaders = if (l.made == Look.LSFG) runCatching { Lossless.ready() }.getOrNull() else null
+            PackedPictures.here(g)
             Screen.look(l.values(if (l.made == Look.LSFG && shaders == null) 0 else l.made), shaders?.path, Components.chosen(PartType.DRIVER, g.lookDriver ?: g.parts[PartType.DRIVER])?.let { Components.driverFile(it.dir) }?.path)
         } } }
     }
@@ -537,8 +540,9 @@ class MacScreen : PlayScreen() {
         getSystemService(InputMethodManager::class.java).let { it.restartInput(hand); it.showSoftInput(hand, 0) }
     }
 
+    private val connected = Steady()
     private fun showButtons() {
-        val want = !second.far && (editor != null || inGame && when (Handling.now.touchButtons) { "on" -> true; "off" -> false; else -> InputDevice.getDeviceIds().none { Pads.isPad(InputDevice.getDevice(it)) } && !(hasMouse() && hasKeys()) })
+        val want = !second.far && (editor != null || inGame && OnScreen.wanted(Handling.now.touchButtons, connected.now(InputDevice.getDeviceIds().any { Pads.isPad(InputDevice.getDevice(it)) } || hasMouse() && hasKeys())))
         if (want == (buttons.visibility == View.VISIBLE)) return
         if (!want) { buttons.release(); pads?.screen(null) }
         buttons.visibility = if (want) View.VISIBLE else View.GONE

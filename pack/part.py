@@ -3,7 +3,7 @@
 
 part.py PARTS NAME WORK
   PARTS  folder with base.json and its files; changed in place
-  NAME   as in parts.json, e.g. "FEX 2612"
+  NAME   as in parts.json, e.g. "FEX 2612.1"
 """
 import hashlib, json, subprocess, sys, zipfile
 from pathlib import Path

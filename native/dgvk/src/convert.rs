@@ -80,7 +80,7 @@ impl Convert {
             let code: Vec<u32> = SHADERS[n].chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
             let made = raw.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&code), None).and_then(|m| {
                 let stage = vk::PipelineShaderStageCreateInfo::default().stage(vk::ShaderStageFlags::COMPUTE).module(m).name(c"main");
-                let p = raw.create_compute_pipelines(crate::shaders::own(), &[vk::ComputePipelineCreateInfo::default().stage(stage).layout(self.layout)], None);
+                let p = raw.create_compute_pipelines(crate::shaders::own(raw.handle()), &[vk::ComputePipelineCreateInfo::default().stage(stage).layout(self.layout)], None);
                 raw.destroy_shader_module(m, None);
                 p.map(|p| p[0]).map_err(|e| e.1)
             });
@@ -157,9 +157,14 @@ impl Convert {
         rest().inspect_err(|_| raw.destroy_command_pool(pool, None))
     }
 
-    pub unsafe fn free(&self, raw: &ash::Device) {
+    /// No more shaders ahead; waits for the one being built.
+    pub fn stop(&self) {
         self.over.store(true, Relaxed);
         if let Some(t) = self.ahead.lock().unwrap_or_else(|e| e.into_inner()).take() { t.join().ok(); }
+    }
+
+    pub unsafe fn free(&self, raw: &ash::Device) {
+        self.stop();
         for p in self.pipelines.iter().filter_map(OnceLock::get) { raw.destroy_pipeline(*p, None); }
         raw.destroy_pipeline_layout(self.layout, None);
         raw.destroy_descriptor_set_layout(self.sets, None);

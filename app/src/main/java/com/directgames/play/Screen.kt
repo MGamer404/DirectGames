@@ -15,9 +15,14 @@ object Screen {
     @JvmStatic external fun key(scan: Int, flags: Int)
     @JvmStatic external fun text(unit: Int)
     @JvmStatic external fun close()
+    /** Brings the program [pid] to the front, also when its window was made small; and whether it has one. */
+    @JvmStatic external fun front(pid: Int)
+    @JvmStatic external fun windowed(pid: Int): Boolean
     @JvmStatic external fun limit(fps: Float)
     /** 0 = whole picture, 1 = stretched, 2 = filling the display. */
     @JvmStatic external fun shape(shape: Int)
+    /** Whether a small game that is alone on the desktop fills the display. */
+    @JvmStatic external fun enlarge(on: Boolean)
     /** How the phone is held (Display.getRotation): our own pictures are drawn turned to suit the display. */
     @JvmStatic external fun turn(quarters: Int)
     /** The phone's clipboard holds a text; the text itself goes over only when Windows wants it. */
@@ -82,6 +87,8 @@ object Screen {
         /** How often Windows wanted the phone's text, and how often a text was copied in Windows. */
         val wanted get() = v[19].toInt()
         val copies get() = v[20].toInt()
+        /** Pictures nobody could see, because the game has hidden its window. */
+        val hidden get() = v[21].toLong()
 
         companion object {
             /** The name of what a game draws with. */
@@ -91,5 +98,5 @@ object Screen {
         val made get() = v[16] != 0f
     }
 
-    fun stats() = Stats(FloatArray(21).also { stats(it) })
+    fun stats() = Stats(FloatArray(22).also { stats(it) })
 }

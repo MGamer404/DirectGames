@@ -12,6 +12,8 @@ class Loading(private val file: File, private val shaders: Boolean) {
     private val before = runCatching { file.readText().trim().split(' ').map { it.toLong() } }.getOrDefault(emptyList())
     private val usualMs = (before.getOrNull(0) ?: 8_000L).coerceIn(1_000L, 120_000L)
     private val usualBuilt = (before.getOrNull(1) ?: 0L).takeIf { it > 0 } ?: 600L
+    /** So few that there is nothing to wait for. */
+    val few = shaders && before.getOrNull(1)?.let { it < 40 } == true
     private var windowMs = 0L
     private var now = 0f
 

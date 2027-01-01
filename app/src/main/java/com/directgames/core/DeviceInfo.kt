@@ -139,6 +139,9 @@ object DeviceInfo {
     /** The driver's answers stay the same as long as the app runs. */
     private val driver by lazy { System.loadLibrary("dgextra"); vulkan().orEmpty().lines().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') } }
 
+    /** "512.676.2" */
+    val driverVersion: String? get() = runCatching { driver["driver_version"]?.ifEmpty { null } }.getOrNull()
+
     private fun MutableList<Pair<String, String>>.vulkan(c: Context) {
         val v = runCatching { driver }.getOrDefault(emptyMap())
         put("Error", v["error"]); put("Name", v["device"]); put("API version", v["api"]); put("Loader version", v["loader"])

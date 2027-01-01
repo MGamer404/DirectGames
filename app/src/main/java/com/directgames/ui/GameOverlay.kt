@@ -208,7 +208,7 @@ fun MenuBody(a: GameActivity, modifier: Modifier, beside: Boolean) {
                 5 -> {
                     TaskTabs(listOf("Programs", "Performance", "Details"), a.taskPage) { a.taskPage = it; a.picks.open = null }
                     when (a.taskPage) {
-                        0 -> TaskLines(game?.exe?.let { java.io.File(it).parentFile }, { a.tasks() }, { a.end(it) }) { a.start(it) }
+                        0 -> TaskLines(game?.exe?.let { java.io.File(it).parentFile }, { a.tasks() }, { a.end(it) }, { a.front(it) }) { a.start(it) }
                         1 -> {
                             var choosing by remember { mutableStateOf(false) }
                             if (choosing) CoresSheet(a.game?.cores, a.game?.coresSeen ?: Settings.coresSeen, remember { a.automaticCores() }, { choosing = false }, { a.cores(it) }) { a.cores(it) }

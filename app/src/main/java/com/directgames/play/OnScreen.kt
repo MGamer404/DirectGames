@@ -23,6 +23,15 @@ import com.directgames.core.Handling
 import com.directgames.core.Settings
 import kotlin.math.hypot
 
+/** Something plugged in counts as there for a while after it was last seen: a mouse or keyboard that comes and goes made the buttons blink. */
+class Steady(private val clock: () -> Long = { android.os.SystemClock.uptimeMillis() }) {
+    private var seen: Long? = null
+    fun now(there: Boolean): Boolean {
+        if (there) seen = clock()
+        return there || seen?.let { clock() - it < 3000 } == true
+    }
+}
+
 /**
  * The buttons over the game. Every control is a small view of its own and a stick's cap only moves,
  * so playing never draws the whole screen anew.
@@ -34,7 +43,7 @@ class OnScreen(context: Context, private val send: (PadState) -> Unit, private v
         fun fits(desktop: Boolean, drawing: Boolean) = !desktop || drawing
 
         /** By the user's [choice]; without one, when there is nothing else to play with. */
-        fun wanted(choice: String, controller: Boolean, mouseAndKeys: () -> Boolean) = when (choice) { "on" -> true; "off" -> false; else -> !controller && !mouseAndKeys() }
+        fun wanted(choice: String, other: Boolean) = when (choice) { "on" -> true; "off" -> false; else -> !other }
     }
 
     private val dp = resources.displayMetrics.density
@@ -283,6 +292,7 @@ class OnScreen(context: Context, private val send: (PadState) -> Unit, private v
         private fun mark(c: Canvas, cx: Float, cy: Float) {
             line.color = colour; line.alpha = 255; line.strokeCap = Paint.Cap.ROUND
             when {
+                control.label in Control.SIGNS -> sign(c, cx, cy)
                 control.label.isNotEmpty() && control.kind != Kind.MENU && act != Act.PAD + 6 && act != Act.PAD + 7 && act != Act.LEFT && act != Act.RIGHT -> words(c, cx, cy)
                 control.kind == Kind.MENU || act == Act.PAD + 7 -> { line.strokeWidth = r * 0.13f; for (i in -1..1) c.drawLine(cx - r * 0.38f, cy + i * r * 0.3f, cx + r * 0.38f, cy + i * r * 0.3f, line); if (control.kind == Kind.MENU) dot(c, cx, cy) }
                 act == Act.PAD + 6 -> { line.strokeWidth = r * 0.12f; val q = r * 0.3f; c.drawRect(cx - q * 1.3f, cy - q * 1.1f, cx + q * 0.6f, cy + q * 0.6f, line); c.drawRect(cx - q * 0.5f, cy - q * 0.4f, cx + q * 1.3f, cy + q * 1.2f, line) }
@@ -293,6 +303,21 @@ class OnScreen(context: Context, private val send: (PadState) -> Unit, private v
                     box.set(cx - a, cy - b, cx + a, cy + b); head.addRoundRect(box, a, a, Path.Direction.CW)
                     c.save(); c.clipRect(if (side < 0) cx - a else cx + r * 0.03f, cy - b, if (side < 0) cx - r * 0.03f else cx + a, cy - r * 0.03f); c.drawPath(head, fill); c.restore()
                     line.strokeWidth = r * 0.06f; c.drawPath(head, line); c.drawLine(cx - a, cy, cx + a, cy, line); c.drawLine(cx, cy - b, cx, cy, line)
+                }
+            }
+        }
+
+        private fun sign(c: Canvas, cx: Float, cy: Float) {
+            line.strokeWidth = r * 0.1f; line.strokeJoin = Paint.Join.ROUND
+            val a = r * 0.36f
+            // Printed like the letters: a dark edge below, then the sign.
+            for ((y, ink) in listOf(cy + r * 0.05f to 0x99000000.toInt(), cy to colour)) {
+                line.color = ink
+                when (control.label) {
+                    "○" -> c.drawCircle(cx, y, a * 1.12f, line)
+                    "□" -> c.drawRect(cx - a, y - a, cx + a, y + a, line)
+                    "✕" -> { c.drawLine(cx - a, y - a, cx + a, y + a, line); c.drawLine(cx + a, y - a, cx - a, y + a, line) }
+                    else -> { head.reset(); head.moveTo(cx, y - a * 1.2f); head.lineTo(cx + a * 1.2f, y + a * 0.85f); head.lineTo(cx - a * 1.2f, y + a * 0.85f); head.close(); c.drawPath(head, line) }
                 }
             }
         }

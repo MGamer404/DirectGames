@@ -101,12 +101,27 @@ pub extern "system" fn Java_com_directgames_play_Screen_close(_: JNIEnv, _: JCla
     post(Event::Send(Message::new(kind::CLOSE, &[])));
 }
 
+/// Brings a program's window to the front, also one that was made small.
+#[no_mangle]
+pub extern "system" fn Java_com_directgames_play_Screen_front(_: JNIEnv, _: JClass, pid: jint) {
+    post(Event::Front(pid));
+}
+
+/// Whether the program has a window to switch to.
+#[no_mangle]
+pub extern "system" fn Java_com_directgames_play_Screen_windowed(_: JNIEnv, _: JClass, pid: jint) -> jboolean {
+    ENGINE.lock().unwrap().as_ref().is_some_and(|h| h.stats.lock().unwrap().programs.contains(&pid)) as jboolean
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_directgames_play_Screen_limit(_: JNIEnv, _: JClass, fps: jfloat) {
     post(Event::Limit(fps));
 }
 
 /// 0 = whole picture, 1 = stretched, 2 = filling.
+#[no_mangle]
+pub extern "system" fn Java_com_directgames_play_Screen_enlarge(_: JNIEnv, _: JClass, on: jboolean) { post(Event::Enlarge(on != 0)); }
+
 #[no_mangle]
 pub extern "system" fn Java_com_directgames_play_Screen_shape(_: JNIEnv, _: JClass, shape: jint) {
     post(Event::Shape(match shape { 1 => desktop::Shape::Stretched, 2 => desktop::Shape::Filling, _ => desktop::Shape::Whole }));
@@ -187,6 +202,6 @@ pub extern "system" fn Java_com_directgames_play_Screen_turning(env: JNIEnv, _: 
 #[no_mangle]
 pub extern "system" fn Java_com_directgames_play_Screen_stats(env: JNIEnv, _: JClass, out: JFloatArray) {
     let Some(s) = ENGINE.lock().unwrap().as_ref().map(|h| h.stats.lock().unwrap().clone()) else { return };
-    let v = [s.processes as f32, s.games as f32, s.fps, s.slow_ms[0], s.frames as f32, s.width as f32, s.height as f32, s.relative as i32 as f32, s.first_ms as f32, s.windows as i32 as f32, s.slow_ms[1], s.slow_ms[2], s.shown, s.building as f32, s.built as f32, s.api as f32, s.made as i32 as f32, s.hdr as i32 as f32, s.typing as f32, s.wanted as f32, s.copied.0 as f32];
+    let v = [s.processes as f32, s.games as f32, s.fps, s.slow_ms[0], s.frames as f32, s.width as f32, s.height as f32, s.relative as i32 as f32, s.first_ms as f32, s.windows as i32 as f32, s.slow_ms[1], s.slow_ms[2], s.shown, s.building as f32, s.built as f32, s.api as f32, s.made as i32 as f32, s.hdr as i32 as f32, s.typing as f32, s.wanted as f32, s.copied.0 as f32, s.hidden as f32];
     let _ = env.set_float_array_region(&out, 0, &v);
 }

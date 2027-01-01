@@ -18,9 +18,31 @@ enum class DirectX(val title: String, val usual: String, vararg val choices: Pai
     val isSwitch get() = choices.isEmpty()
     fun name(v: String) = choices.firstOrNull { it.first == v }?.second ?: v
     /** What counts for [game]; without one, the general choice. */
-    fun of(game: GameEntry?) = game?.directX?.get(this) ?: Settings.directX(this) ?: usual
+    fun of(game: GameEntry?) = game?.directX?.get(this) ?: given(game)
+    /** What it is for [game] while nothing is picked for the game itself. */
+    fun given(game: GameEntry?) = Settings.directX(this) ?: game?.takeIf { this == DDRAW }?.let(::needed) ?: usual
 
     companion object {
+        private val films = setOf("swkotor", "swkotor2")
+        private fun mark(game: GameEntry) = File(game.folder, "cache/ddraw.txt")
+
+        /**
+         * Games that show their films with DirectDraw while they draw with OpenGL. With Wine's own the films are not to be seen, and
+         * the game thinks another program is in front: it makes itself small and never comes back. Known ones, and those seen doing it.
+         */
+        private fun needed(game: GameEntry): String? =
+            if (File(game.exe).nameWithoutExtension.lowercase() in films) "cnc-ddraw" else runCatching { mark(game).readText().trim() }.getOrNull()?.takeIf { v -> DDRAW.choices.any { it.first == v } }
+
+        /** What cnc-ddraw is told about [game]. The first film starts in the screen's own size; only when it finds another one there does the game set it, and cnc-ddraw begins to show it. */
+        fun told(game: GameEntry): String? = File(game.exe).nameWithoutExtension.takeIf { it.lowercase() in films }?.let { "\r\n[$it]\r\nfake_mode=640x480x16\r\n" }
+
+        /** [game] draws, but has hidden its window before it showed anything: true if it is worth another start with another DirectDraw. */
+        fun hides(game: GameEntry): Boolean {
+            // Whether it uses DirectDraw cannot be seen from here; one that does not is not touched by it.
+            if (DDRAW.of(game) != "none" || !File(Paths.files, "extras/ddraw/cnc-ddraw/ddraw.dll").isFile || ExeInfo.is64Bit(File(game.exe)) != false) return false
+            return runCatching { mark(game).apply { parentFile?.mkdirs() }.writeText("cnc-ddraw") }.isSuccess
+        }
+
         /** The folder of the chosen DirectDraw wrapper, null = Wine's own DirectDraw. */
         fun wrapper(game: GameEntry): File? = DDRAW.of(game).takeIf { it != "none" }?.let { File(Paths.files, "extras/ddraw/$it") }?.takeIf { File(it, "ddraw.dll").isFile }
 

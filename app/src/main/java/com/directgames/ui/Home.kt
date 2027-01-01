@@ -80,13 +80,17 @@ fun Home(activity: MainActivity) {
     LaunchedEffect(visits, librariesChanged) { if (withContext(Dispatchers.IO) { runCatching { com.directgames.stores.SteamLibraries.sync() }.getOrDefault(false) }) reload() }
     val signer = rememberCoroutineScope()
     var shown by remember { mutableStateOf<String?>(null) }
+    // Who is signed in is known.
+    var known by remember { mutableStateOf(false) }
     // What the accounts own and what is installed make one library.
     LaunchedEffect(Unit) {
         Downloads.open(activity)
         Downloads.finished = { activity.runOnUiThread { reload() } }
         Move.ended = { _, problem -> reload(); if (problem != null) Toast.makeText(activity, problem, Toast.LENGTH_LONG).show() }
         Ports.open(activity); PortPlay.init(activity)
-        withContext(Dispatchers.IO) { Shelf.open(); if (Shelf.old) Shelf.refresh() }
+        withContext(Dispatchers.IO) { Shelf.open() }
+        known = true
+        withContext(Dispatchers.IO) { if (Shelf.old) Shelf.refresh() }
     }
     LaunchedEffect(visits) { Ports.look(); PortPlay.back() }
     // The ports whose own page is open, and what is looked for among all.
@@ -162,6 +166,8 @@ fun Home(activity: MainActivity) {
     LaunchedEffect(visits) { activity.repeatOnLifecycle(Lifecycle.State.STARTED) { var wait = 15_000L; while (true) { delay(wait); wait = if (withContext(Dispatchers.IO) { Shelf.again() }) minOf(wait * 2, 300_000L) else 15_000L } } }
     var starting by remember { mutableStateOf<GameEntry?>(null) }
     var guarded by remember { mutableStateOf<GameEntry?>(null) }
+    /** A game that knows no controllers, before its first start. */
+    var keyless by remember { mutableStateOf<GameEntry?>(null) }
     var connection by remember { mutableStateOf(false) }
     /** A game that waits for the sign-in to EA or Ubisoft. */
     var waiting by remember { mutableStateOf<GameEntry?>(null) }
@@ -209,12 +215,14 @@ fun Home(activity: MainActivity) {
     fun signed(g: GameEntry, s: StoreId) { if (s == StoreId.ROCKSTAR && (BattlEye.asks(g) || g.battleye != true && Rockstar.way(g.origin!!).isEmpty())) starting = g else start(g) { GameActivity.open(activity, g) } }
     /** [agreed]: the user has just said yes to what Easy Anti-Cheat needs; it is fetched with the start. */
     fun play(g: GameEntry, agreed: Boolean = false) {
+        if (com.directgames.stores.Launch.online(activity)) kotlin.concurrent.thread(name = "controllers") { PadAsk.look(g) }
         when {
             g.retro != null -> com.directgames.retro.RetroHome.game(g).let { r ->
                 if (r == null) Toast.makeText(activity, Words.of("{} is no longer installed", g.name), Toast.LENGTH_LONG).show()
                 else if (com.directgames.retro.RetroGames.missing(r.system).isNotEmpty()) Toast.makeText(activity, Words.of("BIOS missing"), Toast.LENGTH_LONG).show()
                 else com.directgames.retro.RetroScreen.open(activity, r)
             }
+            g.main != "Stream" && PadAsk.offer(g) != null -> keyless = g
             !agreed && g.main != "Stream" && EasyAntiCheat.asks(g) -> guarded = g
             g.main == "Stream" -> stream(g)
             g.app != null && g.shortcut == null && PortSaves.of(g.app) != null -> PortPlay.start(g.name, g.app)
@@ -227,11 +235,21 @@ fun Home(activity: MainActivity) {
         }
     }
 
+    // From its sign on the home screen: what the Play button does, with its questions.
+    val asked by activity.asked
+    LaunchedEffect(asked, known) {
+        val (id, name) = asked ?: return@LaunchedEffect
+        if (!known) return@LaunchedEffect
+        activity.asked.value = null
+        val g = Library.load().firstOrNull { it.id == id }
+        if (g == null) Toast.makeText(activity, Words.of("{} is no longer installed", name), Toast.LENGTH_LONG).show() else { page = 0; play(g) }
+    }
+
     Box(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth > maxHeight
             val layout = remember(looks, wide, page) { Settings.gameLayout(wide) }
-            val plays = !adding && options == null && details == null && installing == null && !loading && starting == null && guarded == null && !layouts
+            val plays = !adding && options == null && details == null && installing == null && !loading && starting == null && guarded == null && keyless == null && !layouts
             // Under the XMB look Home and the pages below it slide as one sheet. By the chosen theme, not by Xmb.on, which
             // goes off while the app is left: what is laid out must stay the same then.
             val sheet = Settings.xmb && (page == 0 || page in XMB_PULL)
@@ -332,6 +350,7 @@ fun Home(activity: MainActivity) {
     if (searching && page == RETRO) TextSheet("Search", retros, { searching = false }) { retros = it; searching = false }
     else if (searching && page == RECOMPS) TextSheet("Search", if (portView.only == null) ports else "", { searching = false }) { ports = it; portView.only = null; searching = false }
     else if (searching) TextSheet("Search", search, { searching = false }) { search = it; shown = null; searching = false }
+    keyless?.let { g -> KeylessSheet(g, { keyless = null }, { keyless = null; com.directgames.core.Settings.askKeys = false; play(g) }) { yes -> keyless = null; val next = PadAsk.answer(g, if (yes) PadAsk.offer(g) else null); reload(); play(next) } }
     guarded?.let { g -> GuardSheet(g, { guarded = null }) { guarded = null; play(g, agreed = true) } }
     starting?.let { g -> StartSheet(activity, g, { starting = null }) { how, offline, battleye -> starting = null; reload(); start(g, how, battleye) { GameActivity.open(activity, g, how = how, offline = offline, battleye = battleye) } } }
 }

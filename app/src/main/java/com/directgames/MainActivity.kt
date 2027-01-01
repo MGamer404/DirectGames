@@ -8,6 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import com.directgames.core.HomeScreen
 import com.directgames.core.Settings
 import com.directgames.core.Words
 import com.directgames.play.whole
@@ -33,8 +35,19 @@ class MainActivity : ComponentActivity() {
     /** A store's grid lies over the pages, which then stay where they are. */
     var covered = false
 
+    /** The game (and its name) whose sign on the home screen was tapped, until it is started. */
+    val asked = mutableStateOf<Pair<String, String>?>(null)
+
+    /** Opened again from the recent apps, the same wish comes along once more; it was for then. */
+    private fun wish(i: Intent) { if (i.action == HomeScreen.PLAY && i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) i.getStringExtra("game")?.let { asked.value = it to i.getStringExtra("name").orEmpty() } }
+
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); wish(i) }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        // A game is open: it comes back as it was, rather than being ended for another one.
+        if (!isTaskRoot && intent.action == HomeScreen.PLAY) { finish(); return }
+        if (state == null) wish(intent)
         // Opened once by an installer and now by its icon: Android would lay a second one over the open game.
         if (!isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) { finish(); return }
         enableEdgeToEdge()

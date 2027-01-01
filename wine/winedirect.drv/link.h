@@ -60,6 +60,7 @@ enum dg_kind
     DG_OFFER = 34,   /* Android's clipboard holds a text */
     DG_PASTE = 35,   /* bytes; the text itself                 + memory file */
     DG_MOVE = 36,    /* hwnd, x, y: put this window there */
+    DG_FRONT = 37,   /* hwnd: any window of the program that is to come to the front */
 };
 
 enum dg_role { DG_ROLE_WINDOWS = 1, DG_ROLE_FRAMES = 2 };

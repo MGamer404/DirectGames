@@ -2,6 +2,7 @@
 //! goes to the display without being copied: we send "show buffer N" with a fence, and get the
 //! buffer back with a fence once the display has moved on.
 
+use crate::slow;
 use crate::{instance::{self, Device}, log, surface, timing::{self, Times}};
 use ash::vk::{self, Handle};
 use dglink::{kind, Message, RecvError};
@@ -447,15 +448,18 @@ unsafe fn acquire_into(s: vk::SwapchainKHR, timeout: u64, semaphore: vk::Semapho
 }
 
 pub unsafe extern "system" fn acquire(_: vk::Device, s: vk::SwapchainKHR, timeout: u64, semaphore: vk::Semaphore, fence: vk::Fence, index: *mut u32) -> vk::Result {
+    let _w = slow::watch(slow::What::Acquire);
     acquire_into(s, timeout, semaphore, fence, index)
 }
 
 pub unsafe extern "system" fn acquire2(_: vk::Device, info: *const vk::AcquireNextImageInfoKHR, index: *mut u32) -> vk::Result {
+    let _w = slow::watch(slow::What::Acquire);
     let i = &*info;
     acquire_into(i.swapchain, i.timeout, i.semaphore, i.fence, index)
 }
 
 pub unsafe extern "system" fn present(queue: vk::Queue, info: *const vk::PresentInfoKHR) -> vk::Result {
+    let _w = slow::watch(slow::What::Present);
     let info = &*info;
     let n = info.swapchain_count as usize;
     let chains = std::slice::from_raw_parts(info.p_swapchains, n);

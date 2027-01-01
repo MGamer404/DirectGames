@@ -263,6 +263,7 @@ static NTSTATUS unix_listen( void *args )
             NtUserSetWindowPos( LongToHandle( msg.v[0] ), 0, msg.v[1], msg.v[2], 0, 0,
                                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS );
             break;
+        case DG_FRONT: program_to_front( LongToHandle( msg.v[0] ) ); break;
         case DG_OFFER: clipboard_offer(); break;
         case DG_PASTE: clipboard_text( fd, msg.v[0] ); break;
         default: WARN( "unknown message %u\n", msg.kind ); break;

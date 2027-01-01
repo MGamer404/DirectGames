@@ -47,6 +47,7 @@ import com.directgames.core.Lossless
 import com.directgames.core.Pace
 import com.directgames.core.PartType
 import com.directgames.core.Paths
+import com.directgames.core.PackedPictures
 import com.directgames.core.Phone
 import com.directgames.core.Settings
 import com.directgames.core.Words
@@ -166,7 +167,7 @@ class RetroScreen : PlayScreen() {
         }
         pad = RetroPad(g).apply { chord = { b -> if (b and (1 shl 5) != 0) { ui.post { fast() }; true } else false } }
         buttons = OnScreen(this, { s -> if (inGame && buttons.layout.pad) pads?.screen(s) }, finger, { !buttons.layout.pad }, {}) { open() }
-        buttons.layout = Layout.of(e.layout); buttons.visibility = View.GONE
+        buttons.layout = buttonsNow(); buttons.visibility = View.GONE
         buttons.direct = { x, y, down -> point(x - view.left, y - view.top, down) }
         val counter = Hud(this, Phone.current.shortName, g.system.title, e.hudPlace ?: Settings.hudPlace) { x, y -> if (upright) RetroGames.value("app", "hudUp", "$x $y") else { Settings.hudPlace = x to y; keep { it.copy(hudPlace = x to y) } } }
         counter.holder.visibility = View.GONE; hud = counter
@@ -205,6 +206,7 @@ class RetroScreen : PlayScreen() {
             Retro.load()
             run.dir?.let { d -> Retro.log(File(d, "engine.log").path); Screen.log(File(d, "screen.log").path) }
             val set = chosen()
+            PackedPictures.here()
             val driver = RetroGames.driver(g.system, core)?.let { Components.driverFile(it.dir)?.path }.orEmpty()
             alive = true
             ui.post { surface?.let { s -> thread { waitRunning(); route(true) } } ?: thread { waitRunning(); route(true) } }
@@ -306,6 +308,7 @@ class RetroScreen : PlayScreen() {
             Screen.refresh(hz, shown)
             Retro.order(Retro.ONCE, if (l.making) 1f else 0f, "")
             val shaders = if (l.made == Look.LSFG) runCatching { Lossless.ready() }.getOrNull() else null
+            PackedPictures.here()
             Screen.look(l.values(if (l.made == Look.LSFG && shaders == null) 0 else l.made), shaders?.path, Components.chosen(PartType.DRIVER, entry?.lookDriver)?.let { Components.driverFile(it.dir) }?.path)
         } } }
     }
@@ -411,7 +414,7 @@ class RetroScreen : PlayScreen() {
     /** Where the picture ends, in dp. */
     private var end = 0f
 
-    private fun buttonsNow(): Layout = if (!upright) Layout.of(entry?.layout) else ownUp?.let { Layout.of(it) }?.takeIf { it.id != Layout.PAD } ?: Upright.layout(game.console, core.id) { end }
+    private fun buttonsNow(): Layout = if (!upright) Layout.of(entry?.layout).let { if (it.id == Layout.PAD) Upright.across(game.console, core.id) else it } else ownUp?.let { Layout.of(it) }?.takeIf { it.id != Layout.PAD } ?: Upright.layout(game.console, core.id) { end }
     private val ownUp get() = RetroGames.value(game.id, "buttonsUp") ?: RetroGames.value(game.console, "buttonsUp")
 
     private val hudUp get() = RetroGames.value("app", "hudUp")?.split(' ')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }

@@ -170,6 +170,7 @@ class GameActivity : PlayScreen() {
         clip.addPrimaryClipChangedListener(clipChanged)
         pace()
         Screen.shape(pressed(entry.shape))
+        Screen.enlarge(!desktop)
         options(entry)
         applyLook(entry)
         if (entry.origin?.store == StoreId.STEAM || entry.origin?.store == StoreId.GOG) Engine.listeners += news
@@ -299,19 +300,26 @@ class GameActivity : PlayScreen() {
             if (ending) r.stop()
             // Wine's desktop stays open when the game is gone, so the game itself is watched.
             var quiet = 0
+            var again = false
             // Kept here: the count goes with the game's window.
             var frames = 0L
+            var unseen = 0L; var hides = 0
             while (r.isAlive() && quiet < 5) {
                 Thread.sleep(1000)
                 if (still) continue
                 val s = Screen.stats()
+                // It draws, but has made its window small before anything was to be seen. There is no taskbar to bring it back.
+                // Black windows it paints meanwhile do not count.
+                hides = if (s.firstMs == 0L && !s.windows && s.hidden > unseen) hides + 1 else 0
+                unseen = s.hidden
+                if (hides == 4 && !ending && !desktop && program == null && com.directgames.core.DirectX.hides(entry)) { again = true; break }
                 frames = maxOf(frames, s.frames)
                 val early = System.currentTimeMillis() - began < 8_000
                 quiet = if (early || s.windows || r.gameRuns()) 0 else quiet + 1
             }
-            val shown = frames > 0
+            val shown = frames > 0 && !again
             if (shown || ending) ui.post { closing() }
-            val why = refused ?: lacks?.takeIf { missing(r) } ?: r.reason(java.io.File(entry.exe).parentFile)
+            val why = if (again) "it has hidden its window; once more with another DirectDraw" else refused ?: lacks?.takeIf { missing(r) } ?: r.reason(java.io.File(entry.exe).parentFile)
             if (entry.origin?.store == StoreId.XBOX && entry.origin.options["saves"] == "on" && !desktop && program == null) {
                 ui.post { step = "Syncing saves with Xbox" }
                 runCatching { Shelf.store(StoreId.XBOX).ask("saves", Launch.args(entry).put("wine", r.toJson().get("wine")).put("env", r.toJson().get("env")), "saves") }.onFailure { android.util.Log.w("DirectGames", "saves", it) }
@@ -328,6 +336,11 @@ class GameActivity : PlayScreen() {
             runCatching { writer.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS) }
             if (shown && !desktop && program == null) Components.chosen(PartType.DRIVER, entry.parts[PartType.DRIVER])?.let { d -> runCatching { com.directgames.core.Shaders.played(Runner.caches(entry), d) }.onFailure { android.util.Log.w("DirectGames", "shaders", it) } }
             Logs.end(this, r.record, entry, frames, if (ending) ended else if (shown) "by itself" else why)
+            if (again && !ending) {
+                runner = null
+                play(entry, extra)
+                return
+            }
             // The log names a file we can bring: get it and try once more.
             if (!shown && !ending && !desktop && missing != null && missing !in extra && missing !in Runner.windowsParts(entry)) {
                 runner = null
@@ -356,7 +369,7 @@ class GameActivity : PlayScreen() {
         }
     }
 
-    fun tasks() = runner?.tasks().orEmpty()
+    fun tasks() = runner?.tasks().orEmpty().onEach { it.window = Screen.windowed(it.pid) }
     private val metrics by lazy { com.winlator.star.widget.HudMetrics(applicationContext) }
     fun load() = load(metrics.snapshot())
     private fun load(s: com.winlator.star.widget.HudMetrics.Snapshot): com.directgames.core.Load {
@@ -475,6 +488,8 @@ class GameActivity : PlayScreen() {
         menu = false
         runner?.let { r -> thread(name = "task") { runCatching { r.start(what) }.onFailure { android.util.Log.w("DirectGames", "task", it) } } }
     }
+    /** Shows the program instead of the menu. */
+    fun front(t: com.directgames.core.Task) { Screen.front(t.pid); closeMenu() }
     fun end(t: com.directgames.core.Task) { runner?.let { r -> thread(name = "task") { r.end(t) } } }
 
     /** Hands over what is known about this start. */
@@ -488,6 +503,7 @@ class GameActivity : PlayScreen() {
         override fun run() {
             val s = Screen.stats()
             hud?.read(s)
+            crawls(s)
             if (s.fps > 0 && !paused) reach.add(System.currentTimeMillis(), s.fps, allowed)
             openGl = s.openGl
             drawing = s.games > 0
@@ -501,7 +517,7 @@ class GameActivity : PlayScreen() {
                 else if (fullAt == 0L) {
                     progress = l.at(now - startedAt, there, s.built)
                     if (there && !preparing(s)) { l.done(s.built); progress = 1f; fullAt = now }
-                } else if (now - fullAt >= 250) { loading = false; step = ""; longUntil = now + LONG_MS; if (!desktop) hudOn = true }
+                } else if (now - fullAt >= 100) { loading = false; step = ""; longUntil = now + LONG_MS; if (!desktop) hudOn = true }
             }
             if (longStart && !loading && System.currentTimeMillis() > longUntil) longStarted()
             speed.tell(if (paused || leaving || ending || problem != null) Speed.State.NONE else if (loading) Speed.State.STARTING else Speed.State.PLAYING)
@@ -522,6 +538,23 @@ class GameActivity : PlayScreen() {
             if (hold != view.hasPointerCapture()) { if (hold) view.requestPointerCapture() else view.releasePointerCapture() }
             if (!away || !paused) ui.postDelayed(this, 100)
         }
+    }
+
+    /** Since when the game has been very slow, and how often the log has got a look at it. */
+    private var slowSince = 0L
+    private var slowLooks = 0
+    private val opened = System.currentTimeMillis()
+
+    /** A game that crawls for eight seconds gets its threads looked at for the log, three times at most. */
+    private fun crawls(s: Screen.Stats) {
+        val now = System.currentTimeMillis()
+        if (s.games == 0 || s.fps >= 5 || s.frames < 30 || !inGame || paused || loading) { slowSince = now; return }
+        if (now - slowSince < 8000 || slowLooks >= 3) return
+        slowSince = now + 20_000
+        slowLooks++
+        val r = runner ?: return
+        val dir = r.record?.dir ?: return
+        thread(name = "slow") { runCatching { java.io.File(dir, "slow.txt").appendText("== ${(now - opened) / 1000} s after the start, ${"%.1f".format(java.util.Locale.US, s.fps)} pictures a second\n" + r.slow() + "\n") } }
     }
 
     /** Stops the game where it is. One that is only starting goes on until it has started. */
@@ -625,7 +658,7 @@ class GameActivity : PlayScreen() {
         if (s.built != built) { built = s.built; builtAt = now }
         // The first time there is no list yet, and a game that builds all the time must not wait for ever.
         if (!known || now - pictureAt > 60_000) return false
-        return s.building > 0 || now - builtAt < 800
+        return s.building > 0 || bar?.few != true && now - builtAt < 800
     }
 
     private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { t -> Thread(t, "controller log").apply { isDaemon = true } }
@@ -698,6 +731,7 @@ class GameActivity : PlayScreen() {
         val shaders = if (g.look.made == Look.LSFG) runCatching { Lossless.ready() }.getOrNull() else null
         val made = if (g.look.made == Look.LSFG && shaders == null) 0 else g.look.made
         val driver = Components.chosen(PartType.DRIVER, g.lookDriver ?: g.parts[PartType.DRIVER])
+        PackedPictures.here(g)
         Screen.look(g.look.values(made), shaders?.path, driver?.let { Components.driverFile(it.dir) }?.path)
     }
 
@@ -736,7 +770,8 @@ class GameActivity : PlayScreen() {
     /** Something draws; on the desktop that is a game started there. */
     private var drawing = false
 
-    private fun touchButtons() = OnScreen.wanted(Handling.now.touchButtons, InputDevice.getDeviceIds().any { Pads.isPad(InputDevice.getDevice(it)) }) { hasMouse() && hasKeys() }
+    private val connected = Steady()
+    private fun touchButtons() = OnScreen.wanted(Handling.now.touchButtons, connected.now(InputDevice.getDeviceIds().any { Pads.isPad(InputDevice.getDevice(it)) } || hasMouse() && hasKeys()))
 
     private fun showButtons() {
         val want = !second.far && !loading && !paused && problem == null && tuner == null && (arranging || !menu && OnScreen.fits(desktop, drawing)) && touchButtons()

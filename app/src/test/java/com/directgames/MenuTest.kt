@@ -254,8 +254,11 @@ class MenuTest {
             screen(null); assertEquals("let go, still there", "0: 0", told.last()); close()
         }
         val wanted = com.directgames.play.OnScreen.Companion::wanted
-        assertTrue(wanted("auto", false) { false }); assertTrue(!wanted("auto", true) { false }); assertTrue(!wanted("auto", false) { true })
-        assertTrue(wanted("on", true) { true }); assertTrue(!wanted("off", false) { false })
+        assertTrue(wanted("auto", false)); assertTrue(!wanted("auto", true))
+        assertTrue(wanted("on", true)); assertTrue(!wanted("off", false))
+        // A mouse that comes and goes does not make them blink.
+        var time = 10_000L; val steady = com.directgames.play.Steady { time }
+        assertTrue(!steady.now(false)); assertTrue(steady.now(true)); time += 200; assertTrue(steady.now(false)); time += 3000; assertTrue(!steady.now(false))
         assertTrue(com.directgames.play.Layout.of(null).pad)
     }
 
@@ -333,6 +336,26 @@ class MenuTest {
         rule.onAllNodesWithText("Buttons as keys").assertCountEquals(1)
         keys = false; rule.waitForIdle()
         rule.onAllNodesWithText("Buttons as keys").assertCountEquals(0); rule.onAllNodesWithText("Swap A/B and X/Y").assertCountEquals(1)
+    }
+
+    @Test fun `the question about controllers has an end for all games`() {
+        com.directgames.core.Paths.init(ApplicationProvider.getApplicationContext<android.app.Application>().apply { applicationInfo.nativeLibraryDir = "/tmp" })
+        val settings = com.directgames.core.Settings; val said = ArrayList<String>()
+        var asks by mutableStateOf(true)
+        open {
+            if (asks) KeylessSheet(com.directgames.core.GameEntry(id = "keyless", name = "Old game", exe = "/g/other.exe"), { said += "closed" }, { said += "never" }) { said += "$it" }
+            else ControlLines(com.directgames.core.Handling.app, null, false, 0, {}, {}, {}) {}
+        }
+        rule.onNodeWithText("The store lists no controller support").assertExists()
+        for (l in listOf("Use the buttons as keys and mouse", "Start without", "Don't ask for any game")) rule.onNode(hasText(l) and hasClickAction()).performClick()
+        rule.waitForIdle(); assertEquals(listOf("true", "false", "never"), said); sheet("keyless")
+        // The way back is in the app's settings.
+        asks = false; rule.waitForIdle(); settings.askKeys = false
+        try {
+            val line = "Ask when a game has no controller support"
+            rule.waitForIdle(); rule.onNode(hasText(line) and hasText("Off")).performScrollTo().performClick(); rule.waitForIdle()
+            assertEquals(true, settings.askKeys); rule.onNode(hasText(line) and hasText("On")).assertExists()
+        } finally { settings.askKeys = true }
     }
 
     @Test fun `a picture size of one's own`() {
@@ -429,16 +452,20 @@ class MenuTest {
     }
 
     @Test fun `programs can be ended and started`() {
-        var ended = 0; var asked = ""; var started = emptyList<String>()
-        var tasks by mutableStateOf(listOf(Task(100, "explorer.exe", 76, 0f, true), Task(200, "TheMessenger.exe", 580, 0.123f, false), Task(300, "Launcher.exe", 1536, 0.004f, false)))
-        open { TaskList(tasks, { t -> ended = t.pid; tasks = tasks - t }, { asked = it }, { started = it }) }
+        var ended = 0; var front = 0; var asked = ""; var started = emptyList<String>()
+        var tasks by mutableStateOf(listOf(Task(100, "explorer.exe", 76, 0f, true), Task(200, "TheMessenger.exe", 580, 0.123f, false), Task(300, "Launcher.exe", 1536, 0.004f, false).apply { window = true }))
+        open { TaskList(tasks, { t -> ended = t.pid; tasks = tasks - t }, { front = it.pid }, { asked = it }, { started = it }) }
         title("New task")
         rule.onNodeWithText("12 % · 580 MB").assertExists()
         rule.onNodeWithText("0.4 % · 1.5 GB").assertExists()
         rule.onNodeWithText("explorer.exe").assertDoesNotExist()
         press(Key.DirectionDown, 2); press(Key.DirectionCenter); press(Key.DirectionDown)
-        title("End task"); tidy("open"); shot("tasks")
-        press(Key.DirectionCenter)
+        // One with a window can be brought to the front.
+        title("Switch to"); shot("tasks-switch"); press(Key.DirectionCenter); assertEquals(300, front)
+        // The menu closes then; here it is opened again.
+        rule.onNodeWithText("End task").assertDoesNotExist()
+        rule.onNodeWithText("Launcher.exe").performClick(); rule.waitForIdle(); shot("tasks")
+        rule.onNodeWithText("End task").performClick(); rule.waitForIdle()
         assertEquals(300, ended)
         rule.onNodeWithText("Launcher.exe").assertDoesNotExist()
         // Windows' own programs as well.

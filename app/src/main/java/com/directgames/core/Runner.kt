@@ -112,22 +112,59 @@ class Runner private constructor(private val process: Process, private val env: 
         }
     }
 
+    /**
+     * What the busiest program's threads did for two seconds, for a game that is very slow: how long each ran, and what
+     * it waited in when it did not. Says whether the processor is the reason, or a wait.
+     */
+    fun slow(): String {
+        fun ran(pid: Int) = File("/proc/$pid/task").listFiles().orEmpty().mapNotNull { t -> 
+            // Not every kernel keeps the exact time; the other one goes in steps of ten milliseconds.
+            (runCatching { File(t, "schedstat").readText().substringBefore(' ').toLong() / 1e6 }.getOrNull()
+                ?: runCatching { File(t, "stat").readText().substringAfterLast(") ").split(' ').let { (it[11].toLong() + it[12].toLong()) * 10.0 } }.getOrNull())?.let { t.name to it }
+        }.toMap()
+        val pid = processes(env.getValue("WINEPREFIX")).maxByOrNull { p -> runCatching { File("/proc/$p/status").readLines().first { it.startsWith("VmRSS") }.filter { it.isDigit() }.toLong() }.getOrDefault(0) } ?: return ""
+        val before = ran(pid)
+        val seen = HashMap<String, HashMap<String, Int>>()
+        val began = System.nanoTime()
+        var rounds = 0
+        while (System.nanoTime() - began < 2_000_000_000) {
+            for (t in before.keys) {
+                val state = runCatching { File("/proc/$pid/task/$t/stat").readText().substringAfterLast(") ").take(1) }.getOrNull() ?: continue
+                seen.getOrPut(t) { HashMap() }.merge(if (state == "R") "running" else waits(pid, t).ifEmpty { state }, 1, Int::plus)
+            }
+            rounds++
+            Thread.sleep(15)
+        }
+        val ms = (System.nanoTime() - began) / 1e6
+        val after = ran(pid)
+        return "$rounds looks in ${ms.toInt()} ms\n" + before.keys.map { it to (after[it] ?: 0.0) - (before[it] ?: 0.0) }.sortedByDescending { it.second }.take(16).joinToString("") { (t, d) ->
+            val name = runCatching { File("/proc/$pid/task/$t/comm").readText().trim() }.getOrDefault("?")
+            String.format(java.util.Locale.US, "%s %s: ran %.0f ms; ", name, t, d) + seen[t].orEmpty().entries.sortedByDescending { it.value }.take(4).joinToString(", ") { "${it.key} ${it.value * 100 / rounds.coerceAtLeast(1)} %" } + "\n"
+        }
+    }
+
     /** What a thread waits in: a game that stands still for ever says so here. */
     private fun waits(pid: Int, thread: String): String = runCatching {
         val f = File("/proc/$pid/task/$thread/syscall").readText().trim().split(' ')
         val call = f[0].toIntOrNull() ?: return f[0]
         val a = f.drop(1).map { it.removePrefix("0x").toULong(16).toLong() }
+        // A length of time in the program's memory.
+        fun span(at: Long) = runCatching {
+            val b = java.nio.ByteBuffer.wrap(ByteArray(16)).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            java.io.RandomAccessFile("/proc/$pid/mem", "r").use { it.seek(at); it.readFully(b.array()) }
+            " for ${b.getLong(0) * 1000 + b.getLong(8) / 1_000_000} ms at most"
+        }.getOrDefault(" for a time")
         fun file(fd: Int) = runCatching { android.system.Os.readlink("/proc/$pid/fd/$fd").substringAfterLast('/') }.getOrDefault("?")
         when (call) {
             73 -> "ppoll " + runCatching {
                 val n = a[1].toInt().coerceIn(0, 6)
                 val b = java.nio.ByteBuffer.wrap(ByteArray(n * 8)).order(java.nio.ByteOrder.LITTLE_ENDIAN)
                 java.io.RandomAccessFile("/proc/$pid/mem", "r").use { it.seek(a[0]); it.readFully(b.array()) }
-                (0 until n).joinToString(" ") { file(b.getInt(it * 8)) } + (if (a[1] > n) " and ${a[1] - n} more" else "") + if (a[2] == 0L) " for ever" else ""
+                (0 until n).joinToString(" ") { file(b.getInt(it * 8)) } + (if (a[1] > n) " and ${a[1] - n} more" else "") + if (a[2] == 0L) " for ever" else span(a[2])
             }.getOrDefault("")
             63, 212, 207 -> "read " + file(a[0].toInt())
             29 -> "ioctl " + file(a[0].toInt())
-            98 -> "futex " + java.lang.Long.toHexString(a[0]) + if (a[3] == 0L) " for ever" else ""
+            98 -> "futex " + java.lang.Long.toHexString(a[0]) + if (a[3] == 0L) " for ever" else if (a[1].toInt() and 0x7f != 0) " until a time" else span(a[3])
             else -> calls[call] ?: "call $call"
         }
     }.getOrDefault("")
@@ -275,6 +312,7 @@ class Runner private constructor(private val process: Process, private val env: 
             val prefix = WindowsFolder.prepare(game, wine, fex, box64, dxvk, vkd3d, windowsParts)
             val drives = Drives.of(context, game).also { Drives.link(prefix, it) }
             Identity.give(prefix)
+            val tiny = File(prefix, "user.reg").let { f -> Registry(f).run { dropTiny().also { if (it) save() } } }
             if (program != null || desktop && wine.kind.pc) WindowsFolder.loosen(game)
             // The store of the game has its say as soon as the game's Windows is there.
             val store = ready?.invoke()
@@ -298,7 +336,8 @@ class Runner private constructor(private val process: Process, private val env: 
             val guarded = pc && program == null && !desktop && BattlEye.on(game)
             if (guarded) env += BattlEye.environment(game)
             // What the game's own files tell. A preset the user picked counts more.
-            val seen = if (desktop) emptyList() else if (program != null) FileFix.ofInstaller(program) else FileFix.of(store?.exe ?: exe, game, store?.arguments ?: startOptions(game.arguments).second)
+            val seen = if (desktop) emptyList() else if (program != null) FileFix.ofInstaller(program) else FileFix.of(store?.exe ?: exe, game, store?.arguments ?: startOptions(game.arguments).second) +
+                if (tiny) listOf(FileFix("Unity: a saved picture of a few pixels dropped")) else emptyList()
             val shown = FileFix.environment(seen)
             val told = if (!pc && preset === Presets.usual(Engine.FEX)) shown.filterKeys { it.startsWith("FEX_") } else emptyMap()
             env += told
@@ -325,6 +364,9 @@ class Runner private constructor(private val process: Process, private val env: 
             val screen = context.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds
             env += DirectX.environment(game, size.split('x').let { it[0].toInt() to it[1].toInt() }, screen.width() to screen.height())
             env += Mali.environment(game, driver)
+            if (driver != null) env += PackedPictures.environment()
+            // What a very slow game waits for (native/dgvk/src/slow.rs); Turnip is known well enough.
+            if (!Phone.current.wantsTurnip || driver == null) env["DG_WATCH"] = "1"
             // Games then find no DirectX 12 and take 11, if they can.
             val no12 = (game.parts[PartType.VKD3D] ?: Settings.part(PartType.VKD3D)) == Components.NONE
             if (no12) env["WINEDLLOVERRIDES"] = without12(env.getValue("WINEDLLOVERRIDES"))
@@ -611,7 +653,10 @@ class Runner private constructor(private val process: Process, private val env: 
 }
 
 /** A Windows program that runs. [memory] in MB; [busy]: its share of the whole processor, null at the first look; [own]: a part of Windows itself. */
-class Task(val pid: Int, val name: String, val memory: Long, val busy: Float?, val own: Boolean)
+class Task(val pid: Int, val name: String, val memory: Long, val busy: Float?, val own: Boolean) {
+    /** It has a window to switch to. */
+    var window = false
+}
 
 /** How busy the phone is; shares from 0 to 1, memory in MB, null where the phone does not tell. */
 class Load(

@@ -142,6 +142,10 @@ object Settings {
     var padAsKeys: String
         get() = data.optString("padAsKeys").ifEmpty { "auto" }
         set(v) = set("padAsKeys", v)
+    /** Whether the buttons as keys are offered before a game that knows no controllers (core/PadAsk.kt). */
+    var askKeys: Boolean
+        get() = data.optBoolean("askKeys", true)
+        set(v) = set("askKeys", v)
     /** What a controller's buttons do instead of their own work (play/PadMap.kt); empty = nothing else. */
     var padKeys: String
         get() = data.optString("padKeys")

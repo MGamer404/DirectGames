@@ -219,7 +219,7 @@ private fun DirectXSheet(game: GameEntry?, onClose: () -> Unit, onAdd: (() -> Un
     val type = PartType.DXVK
     fun part(n: String?) { if (game != null) keep { it.copy(parts = if (n == null) it.parts - type else it.parts + (type to n)) } else Settings.setPart(type, n); version++; onChange() }
     // What is the same as in general is not kept, so that it follows.
-    fun set(d: DirectX, v: String?) { if (game != null) keep { it.copy(directX = if (v == null || v == d.of(null)) it.directX - d else it.directX + (d to v)) } else Settings.setDirectX(d, v?.takeIf { it != d.usual }); version++; onChange() }
+    fun set(d: DirectX, v: String?) { if (game != null) keep { it.copy(directX = if (v == null || v == d.given(game)) it.directX - d else it.directX + (d to v)) } else Settings.setDirectX(d, v?.takeIf { it != d.usual }); version++; onChange() }
     remove?.let { p -> RemovePart(p, { remove = null }) { if (Settings.part(type) == p.name) part(null); remove = null }; return }
     Sheet(type.title, onClose, bottom = if (onAdd != null) ({ PillButton("Add", main = true) { onAdd() } }) else null) {
         version.let {
@@ -542,6 +542,7 @@ fun GameOptions(activity: MainActivity, start: GameEntry, onClose: () -> Unit, /
                         ShareLog(Logs.of(game.name, game.id))
                         Line("Use recommended") { save { it.copy(size = null, limit = null, hz = 0, vsync = 0, shape = 0, graph = false, look = Look(), plainLimit = null, lookDriver = null, parts = emptyMap(), sync = null, windowsParts = null, presets = emptyMap(), boxed = null, directX = emptyMap(), mali = emptyMap(), layout = null, controls = emptyMap()) } }
                     }
+                    ToHomeScreen(activity, game)
                     Line(if (Downloads.ours(game) != null) "Uninstall" else "Remove", warn = true) { open = "remove" }
                 }
                 "Controls" -> {
@@ -588,6 +589,13 @@ fun GameOptions(activity: MainActivity, start: GameEntry, onClose: () -> Unit, /
             }
         } }
     }
+}
+
+/** Puts the game on the phone's home screen, where that takes something. */
+@Composable
+private fun ToHomeScreen(activity: MainActivity, game: GameEntry) {
+    val scope = rememberCoroutineScope()
+    if (!com.directgames.core.Settings.xmb && remember { HomeScreen.takes(activity) }) Line("Add to home screen") { scope.launch { withContext(Dispatchers.IO) { HomeScreen.add(activity, game) } } }
 }
 
 /** Takes a game out of the library, and its files with it where our own list has put them there. */
@@ -642,6 +650,7 @@ private fun MacOptions(activity: MainActivity, game: GameEntry, rates: List<Floa
                     ShareLog(Logs.of(game.name, game.id))
                     Line("Use recommended") { keep { it.copy(size = null, limit = null, hz = 0, shape = 0, look = Look(), plainLimit = null, lookDriver = null, parts = emptyMap(), cores = null) } }
                 }
+                ToHomeScreen(activity, game)
                 Line(if (Downloads.ours(game) != null) "Uninstall" else "Remove", warn = true) { open("remove") }
             }
             "Controls" -> {
@@ -762,22 +771,17 @@ fun SavesSheet(activity: MainActivity, game: GameEntry, onClose: () -> Unit, onC
             Toast.makeText(activity, r.fold({ if (it == null) "Nothing to back up yet" else done }, { it.message ?: "That did not work" }), Toast.LENGTH_LONG).show()
         }
     }
-    // What was brought in is offered for use at once.
-    fun bring(f: File) {
-        busy = true
-        scope.launch {
-            val r = runCatching { withContext(Dispatchers.IO) { Saves.take(game, f) } }
-            busy = false; mode = ""; list = Saves.list(game); version++
-            r.onSuccess { ask = it }.onFailure { Toast.makeText(activity, it.message ?: "That did not work", Toast.LENGTH_LONG).show() }
-        }
-    }
+    // A game that stands still behind the app would write its own over what is put there.
+    fun put(what: () -> Saves.Backup) = run("Restored") { if (Move.plays(game)) throw java.io.IOException("Close the game first"); Saves.restore(game, what().file); Unit }
+    // What was brought in is put into the game at once; what was there before stays as a backup.
+    fun bring(f: File) = put { Saves.take(game, f) }
     val others by produceState(emptyList<File>(), version) { value = withContext(Dispatchers.IO) { runCatching { Saves.others(game) }.getOrDefault(emptyList()) } }
     val chosen = ask
     when {
         busy -> Sheet(game.name, {}, cancel = false) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
         chosen != null -> Sheet(day(chosen.date), { ask = null }) {
-            Line("Restore") { run("Restored") { Saves.restore(game, chosen.file); Unit } }
-            Line("Export for Bannerlator") { run("Saved in Download/Winlator/Backups/GameSaves") { Saves.export(game, chosen.file) } }
+            Line("Restore") { put { chosen } }
+            if (!game.mac) Line("Export for Bannerlator") { run("Saved in Download/Winlator/Backups/GameSaves") { Saves.export(game, chosen.file) } }
             Line("Delete", warn = true) { chosen.file.delete(); list = Saves.list(game); ask = null }
         }
         mode == "import" -> FilePicker("Import backup", { mode = "" }, folder = false, accept = { it.extension.equals("zip", true) }) { f -> bring(f) }

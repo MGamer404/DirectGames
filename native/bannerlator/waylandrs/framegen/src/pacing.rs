@@ -327,8 +327,11 @@ impl TimelinePacer {
         let mut n = planned.min(targets.len().saturating_sub(1) as u32);
         // The bound: the real frame of `n + 1` planned presents may land up to MAX_BACKLOG_PERIODS
         // refreshes after its slot with nothing queued (consecutive slots from the first reachable
-        // one), half a refresh of tolerance for timeline jitter.
-        let limit = earliest.saturating_add((u64::from(n) + MAX_BACKLOG_PERIODS) * period + period / 2);
+        // one), half a refresh of tolerance for timeline jitter. A slow game (below about 17 fps at x4)
+        // needs more room than that: its presents spread over the source interval, and squeezed
+        // together most of them would be overdue before they are shown.
+        let spread = (self.interval_ns * f64::from(n) / f64::from(n + 1)) as u64 + period;
+        let limit = earliest.saturating_add(((u64::from(n) + MAX_BACKLOG_PERIODS) * period + period / 2).max(spread));
         let mut line = None;
         if n > 0 {
             // Classic rule: more than two images queued beyond the next refresh → one
@@ -616,5 +619,43 @@ mod tests {
         let (n, _) = tp.schedule(0, &tl, &mut targets);
         assert_eq!(n, 0);
         assert_eq!(targets[0].vsync_id, 2);
+    }
+
+    #[test]
+    fn timeline_stays_even_for_a_slow_game() {
+        // 9 fps (FF7 Rebirth on an Adreno 725) and 15 fps: every picture stands about as long as the others.
+        for (src, planned) in [(107_000_000u64, 3u32), (107_000_000, 1), (107_000_000, 2), (66_000_000, 3)] {
+            let (mut tp, mut targets) = (TimelinePacer::default(), [PresentTarget::ASAP; 4]);
+            let (mut t, mut before, even) = (1_000_000_000u64, 0u64, src / u64::from(planned + 1));
+            for i in 0..20 {
+                let slots = grid(t, (t / P120 + 1) * P120, P120, 7, i * 100);
+                let (n, _) = tp.schedule(planned, &VsyncTimeline { now_ns: t, period_ns: P120, slots: &slots }, &mut targets);
+                assert_eq!(n, planned, "nothing left out at {src}");
+                for x in &targets[..=n as usize] {
+                    let gap = x.desired_present_ns - before;
+                    // Both ends are on the display's grid, which the game's own rhythm wanders along.
+                    assert!(i < 8 || gap.abs_diff(even) <= P120 * 3 / 2, "{planned} in between at {src}: {gap}, even is {even}");
+                    before = x.desired_present_ns;
+                }
+                assert!(before < t + src, "the real picture comes before the next one");
+                t += src;
+            }
+        }
+    }
+
+    #[test]
+    fn timeline_keeps_up_with_an_uneven_slow_game() {
+        let (mut tp, mut targets) = (TimelinePacer::default(), [PresentTarget::ASAP; 4]);
+        let (mut t, mut before, mut made) = (1_000_000_000u64, 0u64, 0);
+        for i in 0..60u64 {
+            let src = 100_000_000 + [0, 40_000_000, 10_000_000, 0, 70_000_000][i as usize % 5] - [0, 0, 30_000_000, 20_000_000, 0][i as usize % 5];
+            let slots = grid(t, (t / P120 + 1) * P120, P120, 7, i as i64 * 100);
+            let (n, _) = tp.schedule(3, &VsyncTimeline { now_ns: t, period_ns: P120, slots: &slots }, &mut targets);
+            for x in &targets[..=n as usize] { assert!(x.desired_present_ns > before); before = x.desired_present_ns; }
+            assert!(before < t + 150_000_000, "no pile of pictures builds up: {} ms", (before - t) / 1_000_000);
+            made += n;
+            t += src;
+        }
+        assert!(made >= 60 * 3 * 3 / 4, "{made} of 180");
     }
 }
