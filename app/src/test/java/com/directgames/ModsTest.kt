@@ -56,7 +56,7 @@ class ModsTest {
     @Test fun `a mod comes in and goes again with all it replaced`() {
         put("dinput8.dll", "own"); put("TRACKS/road.bun", "own road"); put("data/a.txt", "a")
         val before = all(); val folders = dirs()
-        Mods.add(exe, zip("Redux", "Carbon Redux/dinput8.dll" to "mod", "Carbon Redux/scripts/x.asi" to "asi", "Carbon Redux/tracks/ROAD.bun" to "mod road", "Carbon Redux/new/deep/b.bin" to "b", "readme.txt" to "hello"))
+        Mods.add(exe, zip("Redux", "Carbon Redux/dinput8.dll" to "mod", "Carbon Redux/scripts/x.asi" to "asi", "Carbon Redux/tracks/ROAD.bun" to "mod road", "Carbon Redux/new/deep/b.bin" to "b", "ReadMe first.txt" to "hello"))
         assertEquals("mod", File(dir, "dinput8.dll").readText()); assertEquals("mod road", File(dir, "TRACKS/road.bun").readText()); assertFalse(File(dir, "readme.txt").exists()); assertFalse(File(dir, "Carbon Redux").exists())
         assertEquals(listOf("dinput8.dll on", "x.asi on"), seen())
         val a = Mods.added(exe).single(); assertEquals("Redux", a.name); assertEquals(setOf("dinput8.dll", "TRACKS/road.bun"), a.had)
@@ -66,11 +66,11 @@ class ModsTest {
     }
 
     @Test fun `of two mods over the same file either can go first`() {
-        put("a.txt", "own"); val before = all()
+        put("a.txt", "own"); val before = all(); val folders = dirs()
         fun both() { Mods.add(exe, zip("one", "a.txt" to "1", "n.txt" to "1", "scripts/one.asi" to "1")); Mods.add(exe, zip("two", "a.txt" to "2", "n.txt" to "2", "scripts/two.asi" to "2")) }
         both(); Mods.remove(exe, Mods.added(exe).first { it.name == "one" })
         assertEquals("2", File(dir, "a.txt").readText()); assertEquals("2", File(dir, "n.txt").readText()); assertFalse(File(dir, "scripts/one.asi").exists())
-        Mods.remove(exe, Mods.added(exe).single()); assertEquals(before, all())
+        Mods.remove(exe, Mods.added(exe).single()); assertEquals(before, all()); assertEquals(folders, dirs())
         both(); Mods.remove(exe, Mods.added(exe).first { it.name == "two" })
         assertEquals("1", File(dir, "a.txt").readText()); assertEquals("1", File(dir, "n.txt").readText())
         Mods.remove(exe, Mods.added(exe).single()); assertEquals(before, all())
@@ -87,6 +87,12 @@ class ModsTest {
         Mods.add(exe, zip("c", "Carbon/winmm.dll" to "w")); assertEquals("w", File(dir, "winmm.dll").readText())
         Mods.add(exe, temp.newFile("b.asi").apply { writeText("b") }); assertTrue(File(dir, "scripts/b.asi").isFile)
         for (a in Mods.added(exe)) Mods.remove(exe, a); assertEquals(before, all(dir))
+    }
+
+    @Test fun `notes are left out, settings are not`() {
+        for (n in listOf("readme.txt", "How to install.txt", "Website.url", "preview.jpg", "LICENSE.md")) assertTrue(n, Mods.isNote(n))
+        for (n in listOf("settings.txt", "loader.ini", "logo.png", "dinput8.dll")) assertFalse(n, Mods.isNote(n))
+        Mods.add(exe, zip("n", "readme.txt" to "r", "settings.txt" to "s", "scripts/a.asi" to "a")); assertTrue(File(dir, "settings.txt").isFile); assertFalse(File(dir, "readme.txt").exists())
     }
 
     @Test fun `what was interrupted is taken back`() {
