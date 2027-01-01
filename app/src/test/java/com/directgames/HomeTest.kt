@@ -444,10 +444,10 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         for (n in listOf("dinput8.dll", "version.dll", "scripts/Widescreen.asi")) File(dir, n).apply { parentFile!!.mkdirs(); writeText("x") }
         com.directgames.core.Mods.add(exe, File(dir.parentFile, "Carbon HD.zip").also { f -> java.util.zip.ZipOutputStream(f.outputStream()).use { z -> z.putNextEntry(java.util.zip.ZipEntry("tracks/a.bun")); z.write(1) } })
         rule.onNodeWithText("Mods").performClick(); until("dinput8.dll"); until("Carbon HD")
-        rule.onNodeWithText("version.dll").performClick(); rule.waitUntil(10_000) { File(dir, "version.dll.off").isFile }; until("Off"); shot("mods")
-        rule.onNodeWithText("Use mods").performClick(); rule.waitUntil(10_000) { !File(dir, "dinput8.dll").exists() && !File(dir, "scripts/Widescreen.asi").exists() }
-        rule.waitForIdle(); rule.onNodeWithText("Use mods").performClick(); rule.waitUntil(10_000) { File(dir, "dinput8.dll").isFile && File(dir, "scripts/Widescreen.asi").isFile }; assertFalse(File(dir, "version.dll").exists())
-        rule.onNodeWithText("Carbon HD").performClick(); until("Use this mod"); shot("mod-added"); rule.onNodeWithText("Remove").performClick(); until("Remove Carbon HD?"); rule.onNodeWithText("Remove").performClick(); rule.waitUntil(10_000) { !File(dir, "tracks").exists() }
+        rule.onNodeWithText("version.dll").performScrollTo().performClick(); rule.waitUntil(10_000) { File(dir, "version.dll.off").isFile }; until("Off"); shot("mods")
+        rule.onNodeWithText("Use mods").performScrollTo().performClick(); rule.waitUntil(10_000) { !File(dir, "dinput8.dll").exists() && !File(dir, "scripts/Widescreen.asi").exists() }
+        rule.waitForIdle(); rule.onNodeWithText("Use mods").performScrollTo().performClick(); rule.waitUntil(10_000) { File(dir, "dinput8.dll").isFile && File(dir, "scripts/Widescreen.asi").isFile }; assertFalse(File(dir, "version.dll").exists())
+        rule.onNodeWithText("Carbon HD").performScrollTo().performClick(); until("Use this mod"); shot("mod-added"); rule.onNodeWithText("Remove").performClick(); until("Remove Carbon HD?"); rule.onNodeWithText("Remove").performClick(); rule.waitUntil(10_000) { !File(dir, "tracks").exists() }
         rule.onNodeWithText("✕").performClick(); until("3 found"); shot("options-mods")
     }
 
