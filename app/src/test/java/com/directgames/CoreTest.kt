@@ -166,6 +166,21 @@ class CoreTest {
         assertEquals("d3d11=n,b", Runner.overrides("d3d11=n,b", "GTAIV.exe", ""))
     }
 
+    @Test fun `every folder of a game gets Wine's sign that capitals do not count`() {
+        val d = temp.newFolder("signs")
+        File(d, "Content/PC").mkdirs(); File(d, "Build").mkdirs(); File(d, "Content/PC/a.ini").writeText("x")
+        Runner.signCapitals(d); Runner.signCapitals(d)
+        for (f in listOf("", "Content", "Content/PC", "Build")) assertTrue(f, File(d, "$f/.ciopfs").let { it.isFile && it.length() == 0L })
+        assertFalse(File(d, "Content/PC/a.ini/.ciopfs").exists())
+    }
+
+    @Test fun `whether capitals count is found by trying, which leaves nothing behind`() {
+        val d = temp.newFolder("capitals")
+        File(d, "a").writeText("")
+        assertEquals(File(d, "A").exists(), Runner.ignoresCapitals(d))
+        assertEquals(listOf("a"), d.list()!!.toList())
+    }
+
     @Test fun `mod loaders beside a game are found`() {
         val d = temp.newFolder("mods")
         assertEquals(emptyList<String>(), Runner.besideGame(d)); assertEquals(emptyList<String>(), Runner.besideGame(null))

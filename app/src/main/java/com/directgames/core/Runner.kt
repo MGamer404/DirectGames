@@ -316,6 +316,8 @@ class Runner private constructor(private val process: Process, private val env: 
             if (program != null || desktop && wine.kind.pc) WindowsFolder.loosen(game)
             // The store of the game has its say as soon as the game's Windows is there.
             val store = ready?.invoke()
+            // After the store's part, which may add folders. Only a store's game: its folder is its own.
+            if (game.origin != null) com.directgames.stores.Launch.place(game).takeIf(::ignoresCapitals)?.let(::signCapitals)
             // Without a connection or a sign-in the game starts all the same.
             if (Galaxy.on(game) && program == null && com.directgames.stores.Launch.online(context)) runCatching { Galaxy.start(context, game, prefix) }.onFailure { android.util.Log.w("DirectGames", "gog", it) }
 
@@ -517,6 +519,20 @@ class Runner private constructor(private val process: Process, private val env: 
             val here = dir?.list().orEmpty().map { it.lowercase() }.toSet()
             return listOf("version", "winmm", "dinput", "dinput8", "dsound", "xinput1_3", "msacm32", "dbghelp", "winhttp").filter { "$it.dll" in here && !(it == "xinput1_3" && microsofts(File(dir, "$it.dll"))) }
         }
+
+        /**
+         * A phone's shared storage ignores capitals, but Wine cannot tell: for every file that is not there it reads the
+         * whole folder, and BioShock asks thousands of times. An empty .ciopfs is Wine's own sign that it need not.
+         */
+        internal fun signCapitals(folder: File) {
+            folder.walkTopDown().maxDepth(12).filter { it.isDirectory }.take(20_000).forEach { runCatching { File(it, ".ciopfs").createNewFile() } }
+        }
+
+        /** Found by trying: with the sign where capitals do count, a game would miss files that are there. */
+        internal fun ignoresCapitals(folder: File) = runCatching {
+            val probe = File(folder, ".dgcase").apply { createNewFile() }
+            File(folder, ".DGCASE").exists().also { probe.delete() }
+        }.getOrDefault(false)
 
         /** An original of Microsoft's, not a mod or wrapper under its name: it says so in its description. */
         internal fun microsofts(f: File): Boolean = f.isFile && f.length() in 1..300_000 && runCatching { "Microsoft Corporation".toList().joinToString("\u0000") in String(f.readBytes(), Charsets.ISO_8859_1) }.getOrDefault(false)
