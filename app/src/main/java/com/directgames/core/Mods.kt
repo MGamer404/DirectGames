@@ -84,7 +84,7 @@ object Mods {
     class Added(val name: String, internal val home: File, internal val up: Int, internal val base: File, val files: List<String>, val had: Set<String>, internal val dirs: List<String>, internal val done: Boolean) {
         internal val kept get() = File(home, "kept")
         internal fun file(path: String) = File(base, path)
-        internal fun write(had: Set<String> = this.had, done: Boolean = this.done) {
+        internal fun write(had: Set<String> = this.had, dirs: List<String> = this.dirs, done: Boolean = this.done) {
             val to = File(home, "mod.json"); val new = File(home, "mod.json.new")
             new.writeText(JSONObject().put("name", name).put("up", up).put("files", JSONArray(files)).put("had", JSONArray(had)).put("dirs", JSONArray(dirs)).put("done", done).toString())
             if (!new.renameTo(to)) throw IOException("That did not work")
@@ -171,16 +171,16 @@ object Mods {
     /** Folder names that belong to mods and are no mere wrapping. */
     private val meant = setOf("scripts", "plugins", "update", "mods", "mod", "bepinex", "melonloader", "ue4ss", "reshade-shaders", "global", "data", "content", "binaries", "bin", "x64", "x86", "win64", "win32")
 
+    private val notes = listOf("readme", "read me", "read_me", "read-me", "changelog", "license", "licence", "credits", "install", "instruction", "manual", "preview", "screenshot")
+    /** What lies beside the files to tell people something is not for the game. Any other .txt may be a mod's settings. */
+    internal fun isNote(name: String) = name.lowercase().let { n -> n.substringAfterLast('.') in setOf("md", "url", "pdf", "htm", "html", "rtf", "doc", "docx", "nfo") || n.substringAfterLast('.') in setOf("txt", "png", "jpg", "jpeg") && notes.any { it in n } }
+
     /** Unpacks it, and says how many folders above the program its files belong and which they are. */
     private fun unpack(zip: File, to: File, exe: File): Pair<Int, List<String>> {
         // Older programs write names the way DOS did.
         val z = try { ZipFile(zip) } catch (e: ZipException) { try { ZipFile(zip, Charset.forName("ISO-8859-1")) } catch (_: Exception) { throw IOException(NO_ZIP, e) } }
         z.use {
-            val all = z.entries().asSequence().filter { !it.isDirectory }.map { it to it.name.replace('\\', '/').trimStart('/') }.filter { (_, n) -> !n.startsWith("__MACOSX/") && !n.endsWith("/.DS_Store") && n.isNotEmpty() }.toList().let { l ->
-                // A note beside the folders is not for the game.
-                val loose = l.filter { '/' !in it.second }
-                if (loose.size < l.size && loose.all { it.second.substringAfterLast('.').lowercase() in setOf("txt", "md", "url", "pdf", "htm", "html", "rtf", "doc", "docx", "png", "jpg") }) l - loose.toSet() else l
-            }
+            val all = z.entries().asSequence().filter { !it.isDirectory }.map { it to it.name.replace('\\', '/').trimStart('/') }.filter { (_, n) -> !n.startsWith("__MACOSX/") && !n.endsWith("/.DS_Store") && n.isNotEmpty() }.toList().let { l -> l.filter { '/' in it.second || !isNote(it.second) }.ifEmpty { l } }
             if (all.isEmpty()) throw IOException(NO_ZIP)
             val space = to.usableSpace
             if (space < all.sumOf { maxOf(0L, it.first.size) } + 50_000_000) throw IOException("Not enough space")
@@ -229,7 +229,13 @@ object Mods {
             for (f in listOf(at, File(at.path + OFF), File(at.path + ALL))) if (f.isFile) f.delete()
             if (kept.isFile) rename(kept, at)
         }
-        for (d in a.dirs.sortedByDescending { it.length }) File(a.base, d).let { if (it.isDirectory && !Files.isSymbolicLink(it.toPath()) && it.list()?.isEmpty() == true) it.delete() }
+        for (d in a.dirs.sortedByDescending { it.length }) {
+            val f = File(a.base, d)
+            if (f.isDirectory && !Files.isSymbolicLink(f.toPath()) && f.list()?.isEmpty() == true) { f.delete(); continue }
+            // Another mod still uses this folder; it goes with that one.
+            val n = later.indexOfFirst { l -> d !in l.dirs && l.files.any { it.startsWith("$d/") } }
+            if (n >= 0) { later[n].write(dirs = later[n].dirs + d); later[n] = read(later[n].home, exe) ?: continue }
+        }
         val store = a.home.parentFile!!
         Wipe.folder(a.home, store)
         if (store.list()?.isEmpty() == true) store.delete()
