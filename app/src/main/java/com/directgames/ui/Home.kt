@@ -243,7 +243,9 @@ fun Home(activity: MainActivity) {
                         0 -> key(filter, search, if (filter == StoreId.XBOX.name) kind else "", layout) {
                             val g = Games(list, own, front, wide, clouds, filter == ALL && search.isEmpty(), if (games.isEmpty() && filters.size == 1) "Add your first game" else "No games found", plays,
                                 { shown = it.id }, { files { adding = true } }, { play(it) }, { details = it.id }, { if (it.here) options = it }, { g: GameEntry -> servers = g }.takeIf { remember(front?.id, front?.exe) { front?.let(ServerList::has) == true } })
-                            GamesPage(g, layout, remember(looks) { Settings.letters(layout) }, activity.turn.intValue, back)
+                            // An empty page with a search looks as if the games were gone.
+                            if (list.isEmpty() && search.isNotBlank()) NothingFound(search.trim(), games.count { it.here }, wide, { search = ""; shown = null }, { filter(ALL) }.takeIf { filter != ALL })
+                            else GamesPage(g, layout, remember(looks) { Settings.letters(layout) }, activity.turn.intValue, back)
                         }
                         1 -> StoresPage(activity) { s -> page = 0; filter(s.name) }
                         RECOMPS -> RecompsPage(portView, ports, { ports = "" }, { searching = true }) { port = it }
@@ -306,6 +308,22 @@ private fun SteamSign(state: String, word: Boolean, onClick: () -> Unit) = Row(
         Box(Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp).size(11.dp).background(Night, CircleShape).padding(2.dp).background(when (state) { "online" -> Color(0xFF34D399); "game" -> Color(0xFF90BA3C); "connecting" -> Color(0xFFFFD04D); else -> Color(0xFF8A94A6) }, CircleShape))
     }
     if (word) Text(said, color = Color.White, style = MaterialTheme.typography.labelLarge)
+}
+
+/** A search without a result: which one, how to end it, and where else to look. [hidden]: so many games are installed. */
+@Composable
+private fun NothingFound(search: String, hidden: Int, wide: Boolean, onAll: () -> Unit, onStores: (() -> Unit)?) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
+    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), if (wide) Alignment.Start else Alignment.CenterHorizontally) {
+        Name(Words.of("Nothing found for “{}”", search), color = Color.White, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (wide) TextAlign.Start else TextAlign.Center, style = MaterialTheme.typography.headlineMedium)
+        val buttons = @Composable {
+            PillButton("Show all games", main = true, focus = first, onClick = onAll)
+            if (onStores != null) PillButton("Search all my stores", onClick = onStores)
+        }
+        if (wide) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { buttons() } else Column(Modifier, Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { buttons() }
+        if (hidden > 0) Name(Words.of("Installed games hidden by this search: {#}", "$hidden"), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 /** The stores and kinds of games to choose from; beside them, always in sight, the search and the layouts. Only the chosen store says its name, and how many games there are ([count]). */

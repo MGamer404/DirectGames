@@ -308,7 +308,7 @@ object GameFinder {
         val out = ArrayList<File>()
         fun walk(d: File, left: Int) {
             for (f in d.listFiles().orEmpty()) {
-                if (f.isDirectory) { if (left > 0 && !isHelper(f.name) && f.name != "Engine" && !Mac.isApp(f)) walk(f, left - 1) }
+                if (f.isDirectory) { if (left > 0 && !isHelper(f.name) && f.name != "Engine" && f.name != Mods.FOLDER && !Mac.isApp(f)) walk(f, left - 1) }
                 else if (f.extension.equals("exe", true) && !isHelper(f.name)) out += f
                 if (out.size > 200) return
             }

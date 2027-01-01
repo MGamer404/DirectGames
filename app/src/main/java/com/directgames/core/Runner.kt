@@ -386,7 +386,7 @@ class Runner private constructor(private val process: Process, private val env: 
 
             if (guarded) env["WINEDLLOVERRIDES"] = BattlEye.LIBRARIES + ";" + env["WINEDLLOVERRIDES"]
             // A mod loader or wrapper lies beside the game under the name of one of Windows' own files.
-            val beside = besideGame((store?.exe ?: exe).parentFile)
+            val beside = Mods.overrides((store?.exe ?: exe).parentFile)
             if (beside.isNotEmpty()) env["WINEDLLOVERRIDES"] = beside.joinToString(",") + "=n,b;" + env["WINEDLLOVERRIDES"]
             // Microsoft's own finds no controller in Wine (Rocket League and Portal 2 bring it). Put aside as NAME.own, ours is
             // found instead. Where it stays (the Linux Wine has none of ours), Wine's is taken. What comes later counts.
@@ -425,7 +425,7 @@ class Runner private constructor(private val process: Process, private val env: 
                 "DirectGames ${context.packageManager.getPackageInfo(context.packageName, 0).versionName}\n" +
                     "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}, ${Phone.current.gpu}\n" +
                     "Wine: ${wine.name}\nDriver: ${if (wine.kind == Kind.LINUX) "for Linux, " + EasyAntiCheat.driver else driver?.name ?: Components.PHONE_DRIVER}\nDXVK: ${dxvk?.name}${Components.insteadOf(PartType.DXVK, game.parts[PartType.DXVK], dxvk)}${card?.let { "\nGraphics card games see: ${it.name}" } ?: ""}\nVKD3D: ${if (no12) Components.NONE else vkd3d?.name + Components.insteadOf(PartType.VKD3D, game.parts[PartType.VKD3D], vkd3d)}\nTranslator: ${if (wine.kind == Kind.LINUX) "FEX, the one of the anti-cheat Wine" else if (pc) "${Box64.NAME}, ${OwnPresets.says(Presets.of(Engine.BOX64, game))}" else "${fex.name}, ${OwnPresets.says(Presets.of(fex.engine, game))}"}\n32-bit programs: ${if (pc) "the same" else if (own32) "${box64!!.name}, ${OwnPresets.says(Presets.of(Engine.BOX64, game))}" else if (fex.engine == Engine.BOX64) "FEX, ${OwnPresets.says(preset)}" else "the same"}\nSync: ${waiting.first}\nNetwork: ${if ("DG_GATEWAY" in env) "route known" else "route not known"}${if (env["DG_IPV4"] == "1") ", IPv4 only" else ""}\nCores: ${plan?.let { "${Cores.says(it.cores)}${if (it.seen) ", the only ones Windows sees" else ""}" } ?: "all"}\nKnown about the game: ${(fixes + seen.map { if (it.translator.isNotEmpty() && told.isEmpty()) "${it.what} (not taken: the preset was picked)" else it.what }).joinToString().ifEmpty { "nothing" }}\nFrom the game's folder: ${beside.joinToString().ifEmpty { "nothing" }}\nDirectX: ${DirectX.entries.joinToString { "${it.title} ${it.name(it.of(game))}" }}\n${if (Mali.here) "Mali: ${Mali.entries.filter { it.of(game) != it.usual }.joinToString { "${it.title} ${it.of(game)}" }.ifEmpty { "as usual" }}\n" else ""}Windows components: ${windowsParts.joinToString { it.title }.ifEmpty { "Wine's own" }}\n" +
-                    "Program: ${if (desktop) "none, the desktop was opened" else "${exe.path} ${if (program == null) game.arguments else ""}"}\nVariables: ${mine.entries.joinToString(" ")}\nSize: $size\n\n"
+                    "Program: ${if (desktop) "none, the desktop was opened" else "${exe.path} ${if (program == null) game.arguments else ""}"}\nVariables: ${mine.entries.joinToString(" ")}${Mods.says(store?.exe ?: exe)?.let { "\nMods: $it" } ?: ""}\nSize: $size\n\n"
             )
             val log = record.wine
             record.dir?.let { d ->
@@ -545,12 +545,6 @@ class Runner private constructor(private val process: Process, private val env: 
             val exe = File(game.exe)
             val builtin = if (ExeInfo.is64Bit(exe) == false) "i386-windows" to "syswow64" else wine.kind.windows to "system32"
             return WindowsPart.needed(exe) { File(wine.dir, "lib/wine/${builtin.first}/$it").isFile || File(Paths.files, "extras/${builtin.second}/$it").isFile } + learned(game.folder)
-        }
-
-        /** The files Bannerlator's "Prefer game-folder DLLs" is for, where a game brings them; graphics ones are DXVK's. */
-        internal fun besideGame(dir: File?): List<String> {
-            val here = dir?.list().orEmpty().map { it.lowercase() }.toSet()
-            return listOf("version", "winmm", "dinput", "dinput8", "dsound", "xinput1_3", "msacm32", "dbghelp", "winhttp").filter { "$it.dll" in here && !(it == "xinput1_3" && microsofts(File(dir, "$it.dll"))) }
         }
 
         /** Microsoft's controller file where a game brings it: beside the program, or in the bin folders below, as Valve's games do. */

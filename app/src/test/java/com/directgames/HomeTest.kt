@@ -12,6 +12,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.directgames.core.*
 import com.directgames.stores.*
+import com.directgames.ui.AppTheme
+import com.directgames.ui.GameOptions
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -428,6 +430,37 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             rule.onNodeWithText("Update").performClick(); rule.waitForIdle(); rule.onNodeWithText("Ignore").performClick(); rule.waitForIdle()
             rule.onNodeWithText("Update").assertDoesNotExist()
         } finally { u.found = null; u.done = 0; u.speed = 0 }
+    }
+
+    private fun until(text: String) = rule.waitUntil(10_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test fun `mods have their place in a game's options`() {
+        val dir = File(Paths.files.parentFile, "carbon").apply { deleteAll(); mkdirs() }
+        val exe = File(dir, "nfsc.exe").apply { writeText("x") }
+        val g = GameEntry("g9", "Need for Speed Carbon", exe.path, lastPlayed = 9, artDate = Long.MAX_VALUE)
+        scene.onActivity { a -> a.setContent { AppTheme { GameOptions(a, g, {}) { it() } } } }; Library.put(g); rule.waitForIdle()
+        until("None"); rule.onNodeWithText("Mods").performClick(); until("No mods found"); shot("mods-none")
+        rule.onNodeWithText("✕").performClick(); rule.waitForIdle()
+        for (n in listOf("dinput8.dll", "version.dll", "scripts/Widescreen.asi")) File(dir, n).apply { parentFile!!.mkdirs(); writeText("x") }
+        com.directgames.core.Mods.add(exe, File(dir.parentFile, "Carbon HD.zip").also { f -> java.util.zip.ZipOutputStream(f.outputStream()).use { z -> z.putNextEntry(java.util.zip.ZipEntry("tracks/a.bun")); z.write(1) } })
+        rule.onNodeWithText("Mods").performClick(); until("dinput8.dll"); until("Carbon HD")
+        rule.onNodeWithText("version.dll").performClick(); rule.waitUntil(10_000) { File(dir, "version.dll.off").isFile }; until("Off"); shot("mods")
+        rule.onNodeWithText("Use mods").performClick(); rule.waitUntil(10_000) { !File(dir, "dinput8.dll").exists() && !File(dir, "scripts/Widescreen.asi").exists() }
+        rule.waitForIdle(); rule.onNodeWithText("Use mods").performClick(); rule.waitUntil(10_000) { File(dir, "dinput8.dll").isFile && File(dir, "scripts/Widescreen.asi").isFile }; assertFalse(File(dir, "version.dll").exists())
+        rule.onNodeWithText("Carbon HD").performClick(); until("Remove Carbon HD?"); rule.onNodeWithText("Remove").performClick(); rule.waitUntil(10_000) { !File(dir, "tracks").exists() }
+        rule.onNodeWithText("✕").performClick(); until("3 found"); shot("options-mods")
+    }
+
+    private fun File.deleteAll() { listFiles()?.forEach { if (it.isDirectory) it.deleteAll() else it.delete() }; delete() }
+
+    @Test fun `a search without a result leads back to the games`() {
+        fun search(t: String) { rule.onAllNodesWithContentDescription("Search").onFirst().performClick(); rule.waitForIdle(); rule.onNode(hasSetTextAction()).performTextReplacement(t); rule.onNodeWithText("Done").performClick(); rule.waitForIdle() }
+        search("need for speed"); shot("nothing-found")
+        rule.onNodeWithText("Nothing found for “need for speed”").assertIsDisplayed(); rule.onNodeWithText("Search all my stores").assertDoesNotExist()
+        rule.onNodeWithText("Show all games").performClick(); rule.waitForIdle(); rule.onNodeWithText("Show all games").assertDoesNotExist(); rule.onAllNodesWithText("DiRT Showdown").onFirst().assertExists()
+        // Among the installed ones only; the stores have it.
+        rule.onNodeWithText("Installed").performClick(); rule.waitForIdle(); search("brawl"); shot("nothing-found-installed")
+        rule.onNodeWithText("Search all my stores").performClick(); rule.waitForIdle(); rule.onAllNodesWithText("Brawlhalla").onFirst().assertExists()
     }
 
     @Test fun `a new driver says so for seven seconds`() {
