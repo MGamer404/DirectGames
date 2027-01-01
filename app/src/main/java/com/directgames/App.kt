@@ -16,6 +16,7 @@ class App : Application() {
         Words.load(this)
         com.directgames.core.Phone.look(this)
         com.directgames.core.Fixes.read = { assets.open("fixes.txt").use { it.reader().readText() } }
+        com.directgames.core.WindowsFolder.usual = { name -> if (name == null) assets.list("fonts").orEmpty().toList() else assets.open("fonts/$name") }
         // Where a Mac game runs there are no pages.
         if (":mac" in getProcessName() || ":retro" in getProcessName()) return
         // They keep what the pages show. Made by another thread while a page is being drawn, they

@@ -606,6 +606,39 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         } finally { exe.parentFile!!.deleteRecursively() }
     }
 
+    @Test fun `a game is put on the home screen and started from there`() {
+        val c = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val app = org.robolectric.Shadows.shadowOf(c)
+        val pins = c.getSystemService(android.content.pm.ShortcutManager::class.java)
+        fun options() { rule.onNodeWithText("Options").performClick(); rule.waitForIdle() }
+        fun next() = generateSequence { app.nextStartedActivity }.firstOrNull { it.component?.className == "com.directgames.play.GameActivity" }?.getStringExtra("game")
+        fun nothing() { rule.waitForIdle(); Thread.sleep(500); rule.waitForIdle(); assertEquals(null, next()) }
+        fun starts(id: String) { var now: String? = null; rule.waitUntil(8_000) { now = now ?: next(); now != null }; assertEquals(id, now) }
+        org.robolectric.Shadows.shadowOf(pins).setIsRequestPinShortcutSupported(false)
+        options(); rule.onNodeWithText("Add to home screen").assertDoesNotExist(); rule.onNodeWithText("✕").performClick(); rule.waitForIdle()
+        org.robolectric.Shadows.shadowOf(pins).setIsRequestPinShortcutSupported(true)
+        options(); rule.onNodeWithText("Add to home screen").performScrollTo().performClick()
+        rule.waitUntil(5_000) { pins.pinnedShortcuts.isNotEmpty() }
+        val sign = pins.pinnedShortcuts.single()
+        assertEquals("DiRT Showdown", sign.shortLabel.toString()); assertEquals("g1", sign.intent!!.getStringExtra("game")); assertEquals(MainActivity::class.java.name, sign.intent!!.component!!.className)
+        rule.onNodeWithText("✕").performClick(); nothing()
+        // The app was closed.
+        val tap = HomeScreen.intent(c, Library.load().first { it.id == "g2" })
+        scene.close(); scene = ActivityScenario.launch(tap)
+        starts("g2")
+        // It has been started; coming back to the app does not start it again.
+        scene.recreate(); nothing()
+        // The app was open, on another page.
+        scene.onActivity { it.page.intValue = 5; org.robolectric.util.ReflectionHelpers.callInstanceMethod<Any?>(android.app.Activity::class.java, it, "onNewIntent", org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.content.Intent::class.java, tap)) }
+        starts("g2"); scene.onActivity { assertEquals(0, it.page.intValue) }
+        // Opened again from the recent apps.
+        scene.close(); scene = ActivityScenario.launch(android.content.Intent(tap).addFlags(android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)); nothing()
+        // The game is gone.
+        Library.remove(Library.load().first { it.id == "g2" }, deleteSaves = false)
+        scene.close(); scene = ActivityScenario.launch(tap)
+        rule.waitUntil(8_000) { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == "Streets of Rage Remake is no longer installed" }; nothing()
+    }
+
     @Test fun `a game added by hand starts without a sign-in at Ubisoft or EA`() {
         val exe = File(Paths.files, "crew/TheCrew2.exe").apply { parentFile!!.mkdirs(); writeText("x") }
         File(exe.parentFile, "uplay_r1_loader64.dll").writeText("x")
@@ -622,7 +655,7 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             // The switch is off until its user wants it; then Play asks. EA goes first where both are found.
             for (s in listOf("EA", "Ubisoft")) {
                 scene.moveToState(androidx.lifecycle.Lifecycle.State.STARTED); scene.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); rule.waitForIdle()
-                // The list is read again off the main thread.
+                // The library is read again in the background; without this the page of before could open.
                 Thread.sleep(300); rule.waitForIdle()
                 rule.onNodeWithText("Options").performClick(); rule.waitForIdle()
                 rule.onNodeWithText("$s sign-in").performScrollTo().performClick(); rule.waitForIdle(); shot("sign-in-$s")
@@ -799,6 +832,28 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         assertEquals(40, Library.load().count { it.name == "N" })
         assertEquals(played + 40, Library.load().first { it.id == "g1" }.lastPlayed)
         assertEquals("the same in the copy", Paths.library.readText(), File(Paths.library.path + ".bak").readText())
+    }
+
+    @Test fun `up and down stay in their column when the next row is out of sight`() {
+        val all = (0 until 90).map { "Game %02d".format(it) }
+        Shelf.owned[StoreId.EPIC] = all.mapIndexed { i, n -> Owned(StoreId.EPIC, JSONObject().put("app", "e$i").put("title", n)) }
+        for (w in listOf(true, false)) Settings.setGameLayout(w, GameLayout.WALL)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        try {
+            store("Epic"); scene.close(); scene = ActivityScenario.launch(MainActivity::class.java); rule.waitForIdle()
+            fun now() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstNotNullOfOrNull { n -> Regex("Game \\d\\d").find(n.config.toString())?.value?.takeLast(2)?.toInt() }
+            fun go(key: Int): Int { val was = now(); press(key); runCatching { rule.waitUntil(3_000) { now().let { it != null && it != was } } }; settle(); return now() ?: -1 }
+            rule.waitUntil(5_000) { now() == 0 }
+            assertEquals(1, go(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)); assertEquals(2, go(android.view.KeyEvent.KEYCODE_DPAD_RIGHT))
+            val wide = go(android.view.KeyEvent.KEYCODE_DPAD_DOWN) - 2
+            assertTrue("$wide in a row", wide > 2)
+            for (row in 2..8) assertEquals("down, row $row", 2 + row * wide, go(android.view.KeyEvent.KEYCODE_DPAD_DOWN))
+            for (row in 7 downTo 1) assertEquals("up, row $row", 2 + row * wide, go(android.view.KeyEvent.KEYCODE_DPAD_UP))
+            // Another game comes in before the chosen one, which moves on by one place.
+            Shelf.owned[StoreId.EPIC] = listOf(Owned(StoreId.EPIC, JSONObject().put("app", "new").put("title", "A new one"))) + Shelf.owned[StoreId.EPIC]!!
+            rule.waitForIdle(); settle(); assertEquals(2 + wide, now())
+            for (row in 2..8) assertEquals("down after a new one, row $row", 2 + row * wide, go(android.view.KeyEvent.KEYCODE_DPAD_DOWN))
+        } finally { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(true); for (w in listOf(true, false)) Settings.setGameLayout(w, GameLayout.SHELF) }
     }
 
     @Test fun `a game has controls of its own`() {

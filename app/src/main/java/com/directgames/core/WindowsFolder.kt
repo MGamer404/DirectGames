@@ -72,12 +72,40 @@ object WindowsFolder {
      * Wine's fonts, where Windows keeps them. Its own list names some without a folder, and programs that draw with
      * DirectWrite then look here: Steam's browser went round in circles for want of the window font. What an installer brought stays.
      */
-    internal fun fonts(dir: File, wine: Part) {
+    internal fun fonts(dir: File, wine: Part, own: File? = null) {
         val here = File(dir, "drive_c/windows/Fonts").apply { mkdirs() }
-        for (f in File(wine.dir, "share/wine/fonts").listFiles().orEmpty()) File(here, f.name).toPath().let { at ->
-            if (Files.isSymbolicLink(at)) Files.delete(at) else if (Files.exists(at)) return@let
+        // Windows does not tell large letters from small ones.
+        val brought = here.listFiles().orEmpty().filter { !Files.isSymbolicLink(it.toPath()) }.map { it.name.lowercase() }.toSet()
+        for (f in usualFonts(own) + File(wine.dir, "share/wine/fonts").listFiles().orEmpty()) File(here, f.name).toPath().let { at ->
+            if (f.name.lowercase() in brought) return@let
+            Files.deleteIfExists(at)
             Files.createSymbolicLink(at, f.toPath())
         }
+    }
+
+    /** The app's own fonts: their names for null, else what is in one. */
+    var usual: (String?) -> Any = { emptyList<String>() }
+    private const val FONTS = "Liberation 2.1.5"
+
+    /**
+     * Arial, Times New Roman and Courier New, which every Windows has: free ones of the same widths. Games that ask for them
+     * by name draw nothing otherwise. Dead Frontier 2 measures each letter of an e-mail address and found all to be nothing.
+     */
+    private fun usualFonts(own: File?): List<File> {
+        @Suppress("UNCHECKED_CAST") val names = (usual(null) as List<String>).filter { it.endsWith(".ttf") }
+        if (names.isEmpty()) return emptyList()
+        val dir = own ?: File(Paths.files, "fonts")
+        val ready = File(dir, "ready")
+        if (runCatching { ready.readText() }.getOrNull() != FONTS || names.any { !File(dir, it).isFile }) {
+            dir.mkdirs()
+            for (n in names) {
+                val new = File(dir, "$n.new")
+                (usual(n) as java.io.InputStream).use { from -> new.outputStream().use { from.copyTo(it) } }
+                check(new.renameTo(File(dir, n))) { "The file could not be written" }
+            }
+            ready.writeText(FONTS)
+        }
+        return names.map { File(dir, it) }
     }
 
     /** Brings [game]'s folder in line with its chosen parts, creating it when needed. */
@@ -132,7 +160,7 @@ object WindowsFolder {
                     for (name in wrapped) File(d, name).delete()
                     if (own.isFile) link(was, own)
                     DirectX.wrapper(game)?.let { w ->
-                        for (f in w.listFiles().orEmpty()) if (f.extension == "ini") f.copyTo(File(d, f.name), overwrite = true) else link(File(d, f.name), f)
+                        for (f in w.listFiles().orEmpty()) if (f.extension == "ini") f.copyTo(File(d, f.name), overwrite = true).also { i -> DirectX.told(game)?.let(i::appendText) } else link(File(d, f.name), f)
                         if (own.isFile) link(File(d, "ddraw_.dll"), own)
                     }
                 }

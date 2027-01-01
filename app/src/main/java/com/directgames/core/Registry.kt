@@ -31,9 +31,34 @@ class Registry(private val file: File) {
         return this
     }
 
+    /**
+     * Unity keeps the size of its window. Once that was one pixel, every later start is a black picture of one
+     * pixel, so such a size is dropped with what belongs to it. True: there was one.
+     */
+    fun dropTiny(): Boolean {
+        fun number(l: String) = l.substringAfter("=dword:", "").trim().toLongOrNull(16)
+        fun size(l: String) = l.startsWith("\"Screenmanager Resolution Width", true) || l.startsWith("\"Screenmanager Resolution Height", true)
+        var found = false; var i = 0
+        while (i < lines.size) {
+            var end = i + 1
+            while (end < lines.size && !lines[end].startsWith("[")) end++
+            if ((i until end).any { size(lines[it]) && (number(lines[it]) ?: TINY) < TINY }) {
+                found = true
+                for (k in end - 1 downTo i) if (lines[k].startsWith("\"Screenmanager Resolution", true)) { lines.removeAt(k); end-- }
+            }
+            i = end
+        }
+        return found
+    }
+
     fun save() {
         val next = File(file.path + ".new")
         next.writeText(lines.joinToString("\n"), Charsets.ISO_8859_1)
         next.renameTo(file)
+    }
+
+    companion object {
+        /** No game is meant to be smaller. */
+        private const val TINY = 64L
     }
 }

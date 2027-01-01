@@ -1,6 +1,6 @@
 # Parts taken from Bannerlator
 
-Copied from [Bannerlator](https://github.com/The412Banner/Bannerlator) (GPL-3.0), commit 2f5a352f7, unchanged:
+Copied from [Bannerlator](https://github.com/The412Banner/Bannerlator) (GPL-3.0), commit 2f5a352f7, unchanged but for `waylandrs/framegen/src/pacing.rs` (slow games):
 
 | Folder | What it is | From |
 |---|---|---|

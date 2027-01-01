@@ -31,7 +31,7 @@ object AppFiles {
     }
 
     /** Where the files lie that games share; a link to anything else, such as the sign-ins, is not followed. */
-    private val shared = listOf("shared", "components", "template", "extras", "helpers", "windows-parts", "pads", "winedirect")
+    private val shared = listOf("shared", "components", "template", "extras", "helpers", "windows-parts", "pads", "winedirect", "fonts")
     private fun ours(link: File, home: File): Boolean {
         if (!link.isFile) return false
         val (to, base) = link.canonicalFile.toPath() to home.canonicalFile.toPath()

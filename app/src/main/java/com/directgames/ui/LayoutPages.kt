@@ -51,6 +51,10 @@ import kotlin.math.roundToInt
 @Composable
 fun ControlLines(how: Handling, layout: String?, game: Boolean, version: Int, changed: () -> Unit, redraw: () -> Unit, onEdit: () -> Unit, onMeasure: (() -> Unit)? = null, keys: Boolean = true, /** Under headings, as in Settings. */ grouped: Boolean = false, onPick: (String?) -> Unit) = version.let {
     @Composable fun part(title: String, lines: @Composable () -> Unit) = if (grouped) Group(title, lines) else lines()
+    if (keys) part("Keys and mouse") {
+        PadKeysLine(how, changed)
+        if (!game) Line("Ask when a game has no controller support", onOff(Settings.askKeys)) { Settings.askKeys = !Settings.askKeys }
+    }
     part("Screen controls") {
     ShownPick(how, changed)
     LayoutLines(layout, game, onEdit) { onPick(it); changed() }
@@ -59,7 +63,7 @@ fun ControlLines(how: Handling, layout: String?, game: Boolean, version: Int, ch
     Line("Keyboard in text boxes", onOff(how.autoKeyboard)) { how.autoKeyboard = !how.autoKeyboard; changed() }
     Pick("Pointer speed", percents(60, 90, 120, 160, 200), how.pointerSpeed) { how.pointerSpeed = it; changed() }
     }
-    part("Controller") { RealPadLines(how, true, changed, onMeasure, keys) }
+    part("Controller") { RealPadLines(how, true, changed, onMeasure, keys = false) }
 }
 
 @Composable

@@ -41,7 +41,7 @@ object Act {
  */
 data class Control(
     val id: String, val kind: Kind, val acts: List<Int>, val x: Float, val y: Float, val r: Float, val wide: Float = 0f,
-    val label: String = id, val corner: Float = 1f, /** One tap presses, the next lets go. */ val stays: Boolean = false, /** How far around a stick it can be caught. */ val around: Float = 2.1f, val drawing: Drawing = Drawing(), /** Only shows where something is. */ val area: Boolean = false,
+    val label: String = id, val corner: Float = 1f, /** One tap presses, the next lets go. */ val stays: Boolean = false, /** How far around a stick it can be caught. */ val around: Float = 2.1f, val drawing: Drawing = Drawing(), /** Only shows where something is. */ val area: Boolean = false, /** Its own colour. */ val ink: Int? = null,
 ) {
     /** How far a finger is from the middle: 1 = at the edge. */
     fun away(px: Float, py: Float) = hypot(max(abs(px - x) - wide, 0f), py - y) / r
@@ -49,7 +49,7 @@ data class Control(
     /** Only a picture: shared layouts lay such ones over their cross. */
     val idle get() = kind == Kind.BUTTON && acts.isEmpty()
     /** Of its letters and signs, as printed on a real pad. */
-    val colour get() = when (acts.singleOrNull()) { Act.PAD -> 0xFF6BD36B; Act.PAD + 1 -> 0xFFFF6464; Act.PAD + 2 -> 0xFF5AA9FF; Act.PAD + 3 -> 0xFFFFD04D; else -> 0xFFE6ECF5 }.toInt()
+    val colour get() = ink ?: SIGNS[label]?.toInt() ?: when (acts.singleOrNull()) { Act.PAD -> 0xFF6BD36B; Act.PAD + 1 -> 0xFFFF6464; Act.PAD + 2 -> 0xFF5AA9FF; Act.PAD + 3 -> 0xFFFFD04D; else -> 0xFFE6ECF5 }.toInt()
 
     /** Half the width and height of a [w] x [h] picture on it: instead of the button, or inside its shape. The room for it is Bannerlator's. */
     fun fit(w: Int, h: Int): Pair<Float, Float> {
@@ -57,7 +57,11 @@ data class Control(
         val k = min((r * part + if (drawing.alone) wide else 0f) / w, r * part / h)
         return k * w to k * h
     }
-    companion object { /** A stick's cap against its dish. */ const val CAP = 0.62f }
+    companion object {
+        /** A stick's cap against its dish. */ const val CAP = 0.62f
+        /** The signs of a PlayStation's buttons, which are drawn, and their colours. */
+        val SIGNS = mapOf("△" to 0xFF40E2A0, "○" to 0xFFFF6464, "✕" to 0xFF7CB2FF, "□" to 0xFFFF69B4)
+    }
 }
 
 /** The pictures of a control by their numbers: 0 = none, up to 39 the built-in ones, from 100 on the layout's own. [picture] is a button's or a stick's dish, [knob] its cap. */

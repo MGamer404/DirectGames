@@ -60,16 +60,38 @@ class UprightTest {
         assertTrue("half a phone is left for the picture", Upright.of("gb").room(411f, 1f) < 891f / 2)
     }
 
+    @Test fun `sideways each console has its own buttons, none on another`() {
+        for (c in Consoles.all) for (core in c.cores) for ((w, h) in listOf(891f to 411f, 640f to 360f, 960f to 540f, 853f to 480f, 841f to 673f, 780f to 360f, 720f to 720f)) for (size in listOf(0.6f, 1f, 1.2f, 1.5f)) {
+            val all = Upright.of(c.id, core).across(c.id, w, h, size); val what = "${c.id} $core $w x $h, $size"
+            for (b in all) assertTrue("$what: ${b.id} beside the display", b.x - b.r - b.wide >= 0 && b.x + b.r + b.wide <= w && b.y - b.r >= 0 && b.y + b.r <= h)
+            for (i in all.indices) for (j in 0 until i) {
+                val p = all[i]; val q = all[j]
+                assertTrue("$what: ${p.id} on ${q.id}", hypot(max(abs(p.x - q.x) - p.wide - q.wide, 0f), p.y - q.y) >= p.r + q.r - 0.5f)
+            }
+            assertEquals(what, all.size, all.map { it.id }.toSet().size)
+            // The same buttons as upright, but for the sticks that can be pressed.
+            val up = Upright.of(c.id, core).controls(c.id, h, w, 1f, 100f).associate { it.id to it.acts }
+            assertEquals(what, up, all.filter { it.label != "L3" && it.label != "R3" }.associate { it.id to it.acts })
+        }
+        val ps2 = Upright.across("ps2", "").controls(891f, 411f, 1f); val pad = com.directgames.play.controls(891f, 411f, 1f)
+        // A PlayStation's buttons lie where a controller's do, and have their signs' colours.
+        for ((sign, its) in listOf("✕" to "A", "○" to "B", "□" to "X", "△" to "Y", "L1" to "L1", "R2" to "R2", "L3" to "L3")) { val a = ps2.single { it.label == sign }; val b = pad.single { it.id == its }; assertEquals(sign, listOf(b.acts, b.x, b.y, b.r), listOf(a.acts, a.x, a.y, a.r)) }
+        assertEquals(4, ps2.filter { it.label in com.directgames.play.Control.SIGNS }.map { it.colour }.toSet().size)
+        assertEquals("a Mega Drive's letters are all white", setOf(0xFFE6ECF5.toInt()), Upright.across("genesis", "").controls(891f, 411f, 1f).filter { it.kind == Kind.BUTTON }.map { it.colour }.toSet())
+        assertEquals("a PC's controller keeps its colours", 4, Upright.pc { 300f }.controls(411f, 891f, 1f).filter { it.face }.map { it.colour }.toSet().size)
+        assertEquals(listOf("B", "A"), Upright.across("gb", "").controls(891f, 411f, 1f).filter { it.kind == Kind.BUTTON && it.label.length == 1 }.map { it.label })
+    }
+
     @Test fun `each button presses what its name says`() {
         for (c in Consoles.all) {
             var s = PadState()
-            val all = Upright.of(c.id).controls(c.id, 411f, 891f, 1f, 400f); val f = Fingers(all, { s = it })
+            for (all in listOf(Upright.of(c.id).controls(c.id, 411f, 891f, 1f, 400f), Upright.of(c.id).across(c.id, 891f, 411f, 1f))) { val f = Fingers(all, { s = it })
             for (b in all.filter { it.kind == Kind.BUTTON }) {
                 assertTrue(f.down(1, b.x, b.y))
                 val got = RetroPad.mask(RetroPad.map(c.id), s.buttons, s.cross, s.axes[4] > 0, s.axes[5] > 0)
                 assertEquals("${c.id}: ${b.label}", 1 shl b.id.toInt(), got)
                 f.up(1)
-            }
+            } }
         }
         // The user has put the A of a Game Boy on X: the button on the screen still is A.
         RetroGames.keys("gb", 1, RetroPad.NONE); RetroGames.keys("gb", 2, Consoles.A)
@@ -94,6 +116,20 @@ class UprightTest {
             val at = ArrayList<Triple<Float, Float, Boolean>>(); v.direct = { x, y, down -> at += Triple(x, y, down) }
             for (e in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP)) v.onTouchEvent(MotionEvent.obtain(0, 10, e, w / 2f, 40f, 0))
             assertEquals(listOf(true, true, false), at.map { it.third }); assertEquals(w / 2f, at[0].first)
+        }
+    }
+
+    @Test fun `pictures of the buttons sideways`() {
+        Settings.touchOpacity = 100
+        val d = a.resources.displayMetrics.density; val w = (891 * d).toInt(); val h = (411 * d).toInt()
+        for ((id, shape) in listOf("ps2" to 4f / 3, "psp" to 16f / 9, "snes" to 4f / 3, "gb" to 10f / 9, "gba" to 1.5f, "genesis" to 4f / 3, "n64" to 4f / 3, "gamecube" to 4f / 3, "dreamcast" to 4f / 3, "saturn" to 4f / 3, "atari2600" to 4f / 3, "wii" to 16f / 9, "3do" to 4f / 3)) {
+            val v = OnScreen(a, {}, Touch({ _, _, _, _ -> }, { _, _ -> }), { false }) {}
+            fun lay() { v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)); v.layout(0, 0, w, h) }
+            a.setContentView(v); lay(); shadowOf(android.os.Looper.getMainLooper()).idle()
+            v.layout = Upright.across(id, ""); lay(); v.build(); lay(); assertTrue(v.layout.pad)
+            val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val wide = minOf(h * shape, w.toFloat())
+            Canvas(b).apply { drawColor(Color.BLACK); drawRect((w - wide) / 2, 0f, (w + wide) / 2, h.toFloat(), Paint().apply { color = 0xFF4A6072.toInt() }); v.draw(this) }
+            File("build/shots").apply { mkdirs() }.resolve("across-$id.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 90, it) }
         }
     }
 

@@ -58,10 +58,10 @@ impl Drop for Pixels {
 }
 
 #[derive(Clone)]
-pub struct WindowInfo { pub area: Area, pub visible: bool, /** Its edges can be pulled. */ pub pulls: bool, /** It has been looked at once whether it opened on the desktop. */ pub settled: bool, pub pixels: Option<Arc<Pixels>>, pub alpha: u32, pub blend: bool }
+pub struct WindowInfo { pub area: Area, pub visible: bool, /** Its edges can be pulled. */ pub pulls: bool, /** It has been looked at once whether it opened on the desktop. */ pub settled: bool, /** It has been on the screen; one made small stays so. */ pub seen: bool, pub pixels: Option<Arc<Pixels>>, pub alpha: u32, pub blend: bool }
 
 impl Default for WindowInfo {
-    fn default() -> Self { WindowInfo { area: Area::default(), visible: false, pulls: false, settled: false, pixels: None, alpha: 255, blend: false } }
+    fn default() -> Self { WindowInfo { area: Area::default(), visible: false, pulls: false, settled: false, seen: false, pixels: None, alpha: 255, blend: false } }
 }
 
 /// A game's place inside a window.
@@ -114,6 +114,23 @@ impl Desktop {
             return Some((to(x, a.x, r, off_y), to(y, a.y, b, off_x)));
         }
         None
+    }
+
+    /// The place of a game that is alone on the desktop and much smaller than it: old games that run in a
+    /// window, or set a size without telling Windows. Nothing else may be open but what lies on the game itself.
+    pub fn lone(&self, live: impl Fn(i32) -> bool) -> Option<Area> {
+        let mut games = self.games.iter().filter(|(h, g)| g.visible && g.top != 0 && g.area.w > 0 && live(**h));
+        let (Some((_, g)), None) = (games.next(), games.next()) else { return None };
+        let a = g.area;
+        // Too small for a game, or as good as full.
+        if a.w < 320 || a.h < 200 || a.x < 0 || a.y < 0 || a.x + a.w > self.w || a.y + a.h > self.h { return None; }
+        if a.w * 10 > self.w * 9 && a.h * 10 > self.h * 9 { return None; }
+        // The game is what its window is there for, not a small picture inside it.
+        let top = self.windows.get(&g.top).filter(|w| w.visible)?.area;
+        if (a.w as i64 * a.h as i64) * 10 < top.w as i64 * top.h as i64 * 8 { return None; }
+        let on_it = |w: Area| w.x >= top.x && w.y >= top.y && w.x + w.w <= top.x + top.w && w.y + w.h <= top.y + top.h;
+        self.order.iter().filter(|&&id| id != g.top).filter_map(|id| self.windows.get(id)).filter(|w| w.visible && w.pixels.is_some() && w.area.w > 1 && w.area.h > 1)
+            .all(|w| on_it(w.area)).then_some(a)
     }
 
     /// Draws all windows. Returns false when nothing but holes came out, so no layer is needed.
@@ -191,10 +208,36 @@ impl Turn {
     }
 }
 
+/// What of a picture is to be seen when it lies at `at` on a display of this size: the part of its buffer (`size`, in
+/// which it may lie turned) and where that goes. Android moves what begins outside the display back into it. None: nothing.
+pub fn seen(size: (i32, i32), turn: Turn, at: Area, display: (i32, i32)) -> Option<(Area, Area)> {
+    let to = at.cut(display.0, display.1)?;
+    let (w, h) = turn.size(size);
+    let x = |v: i32| ((v - at.x) as i64 * w as i64 / at.w as i64) as i32;
+    let y = |v: i32| ((v - at.y) as i64 * h as i64 / at.h as i64) as i32;
+    let (l, t, r, b) = (x(to.x), y(to.y), x(to.x + to.w), y(to.y + to.h));
+    if r <= l || b <= t { return None; }
+    let part = match turn {
+        Turn::No => Area { x: l, y: t, w: r - l, h: b - t },
+        Turn::Right => Area { x: h - b, y: l, w: b - t, h: r - l },
+        Turn::Left => Area { x: t, y: w - r, w: b - t, h: r - l },
+    };
+    Some((part, to))
+}
+
 /// How the picture sits on the display: whole with its proportions kept, stretched over all of it,
 /// or filling it with the edges cut off.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub enum Shape { #[default] Whole, Stretched, Filling }
+
+/// Where the desktop lands on the display when `part` of it is to be seen as large as `shape` allows. Parts
+/// beside it may lie outside the display.
+pub fn fit_part(desktop: (i32, i32), part: Option<Area>, display: (i32, i32), shape: Shape) -> Area {
+    let Some(p) = part.filter(|p| p.w > 0 && p.h > 0) else { return fit(desktop, display, shape) };
+    let a = fit((p.w, p.h), display, shape);
+    let (x, y) = (|v: i32| (v as i64 * a.w as i64 / p.w as i64) as i32, |v: i32| (v as i64 * a.h as i64 / p.h as i64) as i32);
+    Area { x: a.x - x(p.x), y: a.y - y(p.y), w: x(desktop.0), h: y(desktop.1) }
+}
 
 /// Where the desktop lands on the display, centred.
 pub fn fit(desktop: (i32, i32), display: (i32, i32), shape: Shape) -> Area {
@@ -225,6 +268,54 @@ mod tests {
         d.windows.insert(2, WindowInfo { area: Area { x: 6, y: 2, w: 4, h: 4 }, visible: true, pixels: Some(pixels(4, 4, 0xffff_ffff).into()), ..Default::default() });
         d.order = vec![2, 1];
         d
+    }
+
+    #[test]
+    fn only_what_is_on_the_display_is_handed_over() {
+        let area = |x, y, w, h| Area { x, y, w, h };
+        assert_eq!(seen((640, 480), Turn::No, area(10, 20, 640, 480), (1280, 720)), Some((area(0, 0, 640, 480), area(10, 20, 640, 480))), "whole");
+        // The desktop around a 640x480 game that begins at 4, 30, twice as large.
+        let at = area(-8, -60, 2560, 1440);
+        assert_eq!(seen((1280, 720), Turn::No, at, (1280, 960)), Some((area(4, 30, 640, 480), area(0, 0, 1280, 960))));
+        // Turned: the buffer stands upright, the same part of the picture lies elsewhere in it.
+        assert_eq!(seen((720, 1280), Turn::Right, at, (1280, 960)), Some((area(720 - 510, 4, 480, 640), area(0, 0, 1280, 960))));
+        assert_eq!(seen((720, 1280), Turn::Left, at, (1280, 960)), Some((area(30, 1280 - 644, 480, 640), area(0, 0, 1280, 960))));
+        assert_eq!(seen((100, 100), Turn::No, area(-300, 0, 200, 200), (1280, 720)), None);
+    }
+
+    #[test]
+    fn a_small_game_alone_is_shown_large() {
+        let area = |x, y, w, h| Area { x, y, w, h };
+        let window = |a| WindowInfo { area: a, visible: true, pixels: Some(pixels(2, 2, 1).into()), ..Default::default() };
+        let mut d = Desktop { w: 1280, h: 720, order: vec![1], ..Default::default() };
+        d.windows.insert(1, window(area(0, 0, 646, 505)));
+        d.games.insert(7, Game { area: area(3, 22, 640, 480), visible: true, top: 1 });
+        assert_eq!(d.lone(|_| true), Some(area(3, 22, 640, 480)));
+        assert_eq!(d.lone(|_| false), None, "it has not drawn yet");
+        // 640x480 on 2400x1080: 1440x1080 in the middle, and the desktop around it to match.
+        let g = fit_part((1280, 720), d.lone(|_| true), (2400, 1080), Shape::Whole);
+        assert_eq!((g.x + 3 * 1440 / 640, g.y + 22 * 1080 / 480, g.w, g.h), (480 - 6 + 6, 0 - 49 + 49, 2880, 1620));
+        assert_eq!(fit_part((1280, 720), None, (2400, 1080), Shape::Whole), fit((1280, 720), (2400, 1080), Shape::Whole));
+        assert_eq!(fit_part((1280, 720), Some(area(0, 0, 1280, 720)), (2400, 1080), Shape::Stretched), area(0, 0, 2400, 1080));
+
+        // A question on the game stays readable, another window beside it needs the desktop.
+        d.windows.insert(2, window(area(100, 100, 200, 100)));
+        d.order = vec![2, 1];
+        assert!(d.lone(|_| true).is_some());
+        d.windows.insert(3, window(area(700, 100, 200, 100)));
+        d.order = vec![2, 3, 1];
+        assert_eq!(d.lone(|_| true), None);
+        d.order = vec![1];
+        // One in a window nearly as large as the desktop, a preview in a launcher, two games.
+        d.games.get_mut(&7).unwrap().area = area(3, 22, 1274, 688);
+        d.windows.insert(1, window(area(0, 0, 1280, 720)));
+        assert_eq!(d.lone(|_| true), None);
+        d.games.get_mut(&7).unwrap().area = area(300, 200, 640, 360);
+        assert_eq!(d.lone(|_| true), None);
+        d.windows.insert(1, window(area(0, 0, 646, 505)));
+        d.games.get_mut(&7).unwrap().area = area(3, 22, 640, 480);
+        d.games.insert(8, Game { area: area(3, 22, 640, 480), visible: true, top: 1 });
+        assert_eq!(d.lone(|_| true), None);
     }
 
     #[test]

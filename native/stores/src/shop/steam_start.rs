@@ -33,13 +33,17 @@ pub enum Input { On, Off, #[default] Auto }
 #[derive(Default, Clone)]
 pub struct Controller { pub input: Input, pub actions: String, pub kind: Option<u32> }
 
+/// Games that ask Steam for the controller but crash as soon as they get one; without it they run.
+/// 2383200 = Patapon 1+2 Replay (all its actions fail to bind; why is not known).
+const NO_INPUT: [u32; 1] = [2383200];
+
 impl Controller {
     /// The layout to load, or nothing where the game reads controllers by itself: it would get every press twice.
-    fn layout(&self, folder: &Path, client: &Path) -> Option<String> {
+    fn layout(&self, app: u32, folder: &Path, client: &Path) -> Option<String> {
         let actions = Some(self.actions.trim()).filter(|a| !a.is_empty()).and_then(|a| find(folder, a)).filter(|a| a.is_file());
         // Valve's own engine has all its input in this file.
         let valves = || self.kind.is_some() && find(folder, "bin/inputsystem.dll").and_then(|f| fs::read(f).ok()).is_some_and(|b| b.windows(11).any(|w| w == b"SteamInput0"));
-        match self.input { Input::Off => return None, Input::On => {} , Input::Auto => if actions.is_none() && !valves() { return None; } }
+        match self.input { Input::Off => return None, Input::On => {} , Input::Auto => if NO_INPUT.contains(&app) || actions.is_none() && !valves() { return None; } }
         let text = |f: PathBuf| fs::read(f).ok().filter(|b| !b.is_empty() && b.len() < 4 << 20).map(|b| String::from_utf8_lossy(&b).into_owned());
         let own = actions.as_ref().and_then(|a| a.parent()).and_then(|d| ["xboxone", "xbox360", "generic"].iter().find_map(|k| find(d, &format!("controller_{k}.vdf")).and_then(text)));
         // Valve's templates, as its client picks them. A controller stays a controller where it can.
@@ -89,7 +93,7 @@ pub fn lite(start: &mut Start, me: &Account, game: &Game, social: bool, port: Op
     let steam = start.drive_c().join("Program Files (x86)/Steam");
     link_all(&client, &steam, &start.drive_c().join("Program Files (x86)/Common Files/Steam"))?;
     // Steam's overlay is not here, but its way into the game would crash it. Controllers are ours, unless the game asks Steam for them.
-    let layout = game.controller.layout(&start.folder, &client);
+    let layout = game.controller.layout(game.app, &start.folder, &client);
     let own = steam.join(format!("userdata/{}/config/localconfig.vdf", me.id as u32));
     let mut keep = fs::read_to_string(&own).ok().filter(|t| t.trim_start().starts_with("\"UserLocalConfigStore\"")).unwrap_or_else(|| "\"UserLocalConfigStore\"\n{\n}\n".into());
     keep = vdf_set(&keep, &["system"], "EnableGameOverlay", "0");
@@ -585,7 +589,7 @@ mod tests {
             assert!(s.env.iter().any(|e| e.0 == "WN_STEAM_CMLIST" && e.1.ends_with("\\Steam\\config\\cmlist.json")));
             let on = s.env.contains(&("WN_STEAM_INPUT".into(), "1".into()));
             assert_eq!(on, !own.contains("SteamController_XBoxSupport"), "{own}");
-            on.then(|| fs::read_to_string(steam.join("steamlite_controller_440.vdf")).unwrap())
+            on.then(|| fs::read_to_string(steam.join(format!("steamlite_controller_{}.vdf", g.app))).unwrap())
         };
         for k in ["controller_xboxone_gamepad_fps", "controller_xboxone_wasd"] { let f = d.join(format!("parts/steamlite/controller_base/templates/{k}.vdf")); fs::create_dir_all(f.parent().unwrap()).unwrap(); fs::write(f, k).unwrap(); }
         g.controller.kind = Some(1);
@@ -602,6 +606,11 @@ mod tests {
         fs::write(d.join("game/Steam_Input/actions.vdf"), "a").unwrap();
         fs::write(d.join("game/Steam_Input/controller_xbox360.vdf"), "its own").unwrap();
         g.controller = Controller { input: Input::Auto, actions: "steam_input\\actions.vdf".into(), kind: None };
+        assert_eq!(go(&g).as_deref(), Some("its own"));
+        // Patapon 1+2 Replay crashes with it: only for who asks for it.
+        g.app = 2383200;
+        assert_eq!(go(&g), None);
+        g.controller.input = Input::On;
         assert_eq!(go(&g).as_deref(), Some("its own"));
     }
 

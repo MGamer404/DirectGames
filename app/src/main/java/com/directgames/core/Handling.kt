@@ -4,7 +4,7 @@ package com.directgames.core
  * How a game is played: buttons on the screen, touch, controller. A game follows the app in all it
  * has no choice of its own for ([own]; null = these are the app's).
  */
-class Handling private constructor(own: Map<String, Any>?, private val keep: (Map<String, Any>) -> Unit) {
+class Handling private constructor(own: Map<String, Any>?, /** The game's program, for a layout made for it. */ val exe: String? = null, private val keep: (Map<String, Any>) -> Unit) {
     private val own = own?.toMutableMap()
 
     @Suppress("UNCHECKED_CAST")
@@ -86,8 +86,8 @@ class Handling private constructor(own: Map<String, Any>?, private val keep: (Ma
         @Volatile var now = app
 
         /** For a game whose choices are kept elsewhere than in the library. */
-        fun kept(own: Map<String, Any>, keep: (Map<String, Any>) -> Unit) = Handling(own, keep)
+        fun kept(own: Map<String, Any>, keep: (Map<String, Any>) -> Unit) = Handling(own, null, keep)
 
-        fun of(game: GameEntry?): Handling = if (game == null) app else Handling(game.controls) { m -> Library.change(game.id) { it.copy(controls = m) } }
+        fun of(game: GameEntry?): Handling = if (game == null) app else Handling(game.controls, game.exe) { m -> Library.change(game.id) { it.copy(controls = m) } }
     }
 }

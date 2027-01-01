@@ -245,6 +245,30 @@ object Saves {
         return "windows/" + p.joinToString("/")
     }
 
+    /** Games that keep their saves in a folder named after the account: its number at Steam, "default" or another number elsewhere. */
+    private val rooms = listOf("AppData/LocalLow/Team Cherry/Hollow Knight Silksong")
+    private val room = Regex("default|\\d{4,}", RegexOption.IGNORE_CASE)
+
+    /**
+     * Such a folder out of another store's version, and the one this game looks into. The game writes into its own at
+     * every start, so that is the one with the newest file; files that were brought in keep their old time.
+     * [names]: places of the backup with their times.
+     */
+    internal fun rooms(names: List<Pair<String, Long>>, windows: File, steam: Boolean): Map<String, String> = buildMap {
+        for (r in rooms) {
+            val top = Regex("(windows/users/[^/]+/${Regex.escape(r)}/)([^/]+)/.+", RegexOption.IGNORE_CASE)
+            // Of several accounts the one played last.
+            val (_, m) = names.mapNotNull { (n, t) -> top.matchEntire(n)?.takeIf { room.matches(it.groupValues[2]) }?.let { t to it } }.maxByOrNull { it.first } ?: continue
+            val (start, from) = m.destructured
+            val here = File(windows, start.removePrefix("windows/")).listFiles().orEmpty().filter { it.isDirectory && room.matches(it.name) }
+                .maxByOrNull { d -> d.walk().maxDepth(2).filter { it.isFile }.maxOfOrNull { it.lastModified() } ?: 0 }?.name
+            val to = here ?: if (steam) from else "default"
+            if (!to.equals(from, true)) put("$start$from/", "$start$to/")
+        }
+    }
+
+    internal fun moved(name: String, rooms: Map<String, String>): String = rooms.entries.firstOrNull { name.startsWith(it.key) }?.let { it.value + name.removePrefix(it.key) } ?: name
+
     /** Backups of this game that Bannerlator or Winlator left on the phone, the newest first. */
     fun others(game: GameEntry): List<File> {
         val down = File(Environment.getExternalStorageDirectory(), "Download")
@@ -298,10 +322,13 @@ object Saves {
         val to = File(folder(game).apply { mkdirs() }, from.nameWithoutExtension.removeSuffix(AUTO) + ".zip")
         ZipFile(from).use { z ->
             val all = z.entries().asSequence().filter { !it.isDirectory }.toList()
-            if (all.none { it.name.startsWith("windows/") || it.name.startsWith("mac/") || it.name.startsWith("game/") }) {
-                val user = user(windows(game))
-                val plan = all.mapNotNull { e -> place(e.name, user)?.let { it to e } }.distinctBy { it.first }
-                if (plan.isEmpty()) throw Archive.Bad("No saves were found in this file")
+            // A backup of ours is taken as it is, unless it is one of the other version of the game.
+            if (all.none { it.name.startsWith(if (game.mac) "mac/" else "windows/") || it.name.startsWith("game/") }) {
+                val user = user(windows(game)); val mac = if (game.mac) MacSaves(Mac.home(game), game.name) else null
+                val found = all.mapNotNull { e -> (if (mac != null) mac.place(e.name) else place(e.name, user))?.let { it to e } }
+                val rooms = if (mac != null) emptyMap() else rooms(found.map { (n, e) -> n to e.time }, windows(game), game.origin?.store == com.directgames.stores.StoreId.STEAM)
+                val plan = found.map { (n, e) -> moved(n, rooms) to e }.distinctBy { it.first }
+                if (plan.isEmpty()) throw Archive.Bad(if (mac?.fresh == true) "Start the game once, then import this file again" else "No saves were found in this file")
                 val made = File(to.parentFile, "${to.nameWithoutExtension} (imported).zip")
                 val next = File(made.path + ".tmp")
                 try {

@@ -5,7 +5,7 @@ import android.opengl.EGLConfig
 import android.opengl.GLES20
 
 /** What the phone's graphics chip is, and which parts suit it. */
-data class Phone(val gpu: String) {
+data class Phone(val gpu: String, /** The version of its OpenGL driver, as the driver says it. */ val gl: String = "") {
     enum class Family { ADRENO, MALI, OTHER }
 
     val family = when {
@@ -26,7 +26,7 @@ data class Phone(val gpu: String) {
     val strong get() = family == Family.ADRENO && model in 730..999 || family == Family.MALI && model in 715..999
 
     companion object {
-        private val own: Phone by lazy { Phone(readRenderer()) }
+        private val own: Phone by lazy { readRenderer() }
         /** For tests. */
         internal var pretend: Phone? = null
         val current: Phone get() = pretend ?: own
@@ -39,7 +39,7 @@ data class Phone(val gpu: String) {
             square = square(m.physicalWidth, m.physicalHeight)
         }
 
-        private fun readRenderer(): String = runCatching {
+        private fun readRenderer(): Phone = runCatching {
             val d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
             EGL14.eglInitialize(d, IntArray(1), 0, IntArray(1), 0)
             val configs = arrayOfNulls<EGLConfig>(1)
@@ -47,11 +47,11 @@ data class Phone(val gpu: String) {
             val c = EGL14.eglCreateContext(d, configs[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
             val s = EGL14.eglCreatePbufferSurface(d, configs[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
             EGL14.eglMakeCurrent(d, s, s, c)
-            val name = GLES20.glGetString(GLES20.GL_RENDERER)
+            val name = GLES20.glGetString(GLES20.GL_RENDERER)?.let { Phone(it, GLES20.glGetString(GLES20.GL_VERSION).orEmpty()) }
             EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
             EGL14.eglDestroySurface(d, s)
             EGL14.eglDestroyContext(d, c)
             name
-        }.getOrNull() ?: "Unknown graphics chip"
+        }.getOrNull() ?: Phone("Unknown graphics chip")
     }
 }

@@ -19,6 +19,7 @@ object GameLogs {
     private const val MANY = 8
     private const val MOST = 3L shl 20
     private const val HEAD = 1L shl 20
+    private const val TEMP = "AppData/Local/Temp"
     /** Folders that write logs of their own which are not about the game, or that are too large to look through. */
     private val others = setOf("steam", "cache", "caches", "gpucache", "code cache", "shadercache", "dxvk", "webcache", "crashpad", "temp", "microsoft")
     private val beside = setOf("logs", "log", "saved", "bepinex", "melonloader", "ue4ss")
@@ -27,14 +28,17 @@ object GameLogs {
 
     fun isLog(name: String): Boolean = name.lowercase().let { n -> n.endsWith(".log") || n.endsWith(".txt") && Regex("(^|[^a-z])(out)?log(s|file)?([^a-z]|$)").containsMatchIn(n) }
 
-    private fun walk(top: File, depth: Int, since: Long, enter: (Path, Int) -> Boolean): List<File> {
+    /** Unity's reports: "Temp/<maker>/<game>/Crashes/Crash_<time>", and nothing else of "Temp". */
+    private fun crashes(d: Path, n: Int) = n < 3 || n == 3 && d.fileName.toString().equals("Crashes", true) || n == 4
+
+    private fun walk(top: File, depth: Int, since: Long, wanted: (String) -> Boolean = ::isLog, enter: (Path, Int) -> Boolean): List<File> {
         val found = ArrayList<File>(); val base = top.toPath()
         if (!Files.isDirectory(base, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return found
         runCatching {
             Files.walkFileTree(base, EnumSet.noneOf(java.nio.file.FileVisitOption::class.java), depth, object : SimpleFileVisitor<Path>() {
                 override fun preVisitDirectory(d: Path, a: BasicFileAttributes) = if (d == base || enter(d, base.relativize(d).nameCount)) FileVisitResult.CONTINUE else FileVisitResult.SKIP_SUBTREE
                 override fun visitFile(f: Path, a: BasicFileAttributes): FileVisitResult {
-                    if (a.isRegularFile && a.size() > 0 && a.lastModifiedTime().toMillis() >= since && isLog(f.fileName.toString())) found.add(f.toFile())
+                    if (a.isRegularFile && a.size() > 0 && a.lastModifiedTime().toMillis() >= since && wanted(f.fileName.toString())) found.add(f.toFile())
                     return FileVisitResult.CONTINUE
                 }
                 override fun visitFileFailed(f: Path, e: IOException) = FileVisitResult.CONTINUE
@@ -72,14 +76,30 @@ object GameLogs {
             }
         }
         for (u in File(windows, "users").listFiles().orEmpty().filter { it.isDirectory }) for (n in listOf("AppData", "Documents", "Saved Games")) look(File(u, n), "users/${u.name}/$n", 9, true) { d, _ -> d.fileName.toString().lowercase() !in others }
+        for (u in File(windows, "users").listFiles().orEmpty().filter { it.isDirectory }) File(u, TEMP).takeIf { it.isDirectory }?.let { look(it, "users/${u.name}/$TEMP", 5, true, ::crashes) }
         home?.let { h -> look(h, "game", 6, true) { d, n -> near(d, n) }; look(h, "game", 8, false) { _, _ -> true } }
         return "== Written during this start\n${changed.joinToString("\n").ifEmpty { "nothing" }}\n\n== Steam's parts beside the game\n${steam.joinToString("\n").ifEmpty { "none" }}\n"
     }
 
+    // "xuser", or "steamuser" for games that were started through Steam.
+    private fun users(windows: File) = File(windows, "users").listFiles().orEmpty().filter { it.isDirectory && !java.nio.file.Files.isSymbolicLink(it.toPath()) }
+
+    private fun reports(windows: File, since: Long, wanted: (String) -> Boolean) =
+        users(windows).flatMap { walk(File(it, TEMP), 5, since, wanted, ::crashes) }.filter { it.parentFile?.parentFile?.name.equals("Crashes", true) }
+
+    /** Crash dumps written since [since], the newest first. Unity keeps them in "Temp", Unreal in "Saved/Crashes". */
+    fun dumps(windows: File, home: File?, since: Long): List<File> {
+        val wanted = { n: String -> n.endsWith(".dmp", true) }
+        val all = reports(windows, since, wanted) + users(windows).flatMap { walk(File(it, "AppData"), 9, since, wanted) { d, _ -> d.fileName.toString().lowercase() !in others } } +
+            (home?.let { walk(it, 6, since, wanted) { d, n -> near(d, n) } } ?: emptyList())
+        return all.distinctBy { it.path }.sortedByDescending { it.lastModified() }
+    }
+
     /** Logs written since [since], the newest first. [windows]: the game's drive_c; [home]: where the game lies. */
     fun find(windows: File, home: File?, since: Long): List<File> {
-        val user = File(windows, "users/steamuser")
-        val all = listOf("AppData", "Documents", "Saved Games").flatMap { walk(File(user, it), 9, since) { d, _ -> d.fileName.toString().lowercase() !in others } } +
+        val users = users(windows)
+        val all = users.flatMap { u -> listOf("AppData", "Documents", "Saved Games").flatMap { walk(File(u, it), 9, since) { d, _ -> d.fileName.toString().lowercase() !in others } } } +
+            reports(windows, since, ::isLog) +
             // Beside the program only where logs are usual; a game can have a hundred thousand files.
             (home?.let { walk(it, 6, since) { d, n -> near(d, n) } } ?: emptyList())
         return all.distinctBy { it.path }.sortedByDescending { it.lastModified() }.take(MANY)
@@ -94,6 +114,8 @@ object GameLogs {
             val to = generateSequence(1) { it + 1 }.map { File(dir, if (it == 1) base else base.replaceAfterLast('.', "$it." + base.substringAfterLast('.')).replace(".$it.", "-$it.")) }.first { !it.exists() }
             to.writeText("${f.path.removePrefix(windows.path)}\n\n$text"); to.setLastModified(f.lastModified())
         }
+        val told = dumps(windows, home, since).take(3).mapNotNull { f -> CrashDump.read(f)?.let { "${f.path.removePrefix(windows.path)}\n$it" } }
+        if (told.isNotEmpty()) runCatching { File(dir, CRASH).writeText(told.joinToString("\n")) }
         runCatching { File(dir, FILES).writeText(traces(windows, home, since)) }
     }
 
@@ -115,4 +137,5 @@ object GameLogs {
 
     const val NAME = "game-"
     private const val FILES = "game-files.txt"
+    private const val CRASH = "game-crash.txt"
 }

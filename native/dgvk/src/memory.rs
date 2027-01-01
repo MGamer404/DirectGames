@@ -5,6 +5,7 @@
 //! memory the game will touch is made so that Android has a file for it, and we map that file at the
 //! wanted place ourselves. Only 32-bit games switch this on; all others use the driver directly.
 
+use crate::slow;
 use crate::instance::{self, Device};
 use crate::{log, textures};
 use ash::vk::{self, Handle};
@@ -214,6 +215,7 @@ pub unsafe fn choose(d: &Device) -> Option<Way> {
 // ---- the functions a 32-bit game's Wine calls
 
 pub unsafe extern "system" fn allocate(device: vk::Device, info: *const vk::MemoryAllocateInfo, _: *const vk::AllocationCallbacks, out: *mut vk::DeviceMemory) -> vk::Result {
+    let _w = slow::watch(slow::What::Memory);
     let (Some(d), info) = (instance::device(device), &*info) else { return vk::Result::ERROR_DEVICE_LOST };
     use vk::StructureType as S;
     // Memory that comes from elsewhere, or that others will ask the file of, stays as it is.
@@ -250,6 +252,7 @@ pub unsafe extern "system" fn free(device: vk::Device, memory: vk::DeviceMemory,
 }
 
 pub unsafe extern "system" fn map(device: vk::Device, info: *const vk::MemoryMapInfoKHR, out: *mut *mut c_void) -> vk::Result {
+    let _w = slow::watch(slow::What::Map);
     let (Some(d), info) = (instance::device(device), &*info) else { return vk::Result::ERROR_DEVICE_LOST };
     let place = find::<vk::MemoryMapPlacedInfoEXT>(info.p_next, vk::StructureType::MEMORY_MAP_PLACED_INFO_EXT)
         .filter(|_| info.flags.contains(vk::MemoryMapFlags::PLACED_EXT)).map(|p| p.p_placed_address as usize);
@@ -330,6 +333,7 @@ unsafe fn ranges(count: u32, list: *const vk::MappedMemoryRange) -> Vec<vk::Mapp
 }
 
 pub unsafe extern "system" fn flush(device: vk::Device, count: u32, list: *const vk::MappedMemoryRange) -> vk::Result {
+    let _w = slow::watch(slow::What::Flush);
     let Some(d) = instance::device(device) else { return vk::Result::ERROR_DEVICE_LOST };
     let rest = ranges(count, list);
     if rest.is_empty() { return vk::Result::SUCCESS; }
@@ -337,6 +341,7 @@ pub unsafe extern "system" fn flush(device: vk::Device, count: u32, list: *const
 }
 
 pub unsafe extern "system" fn invalidate(device: vk::Device, count: u32, list: *const vk::MappedMemoryRange) -> vk::Result {
+    let _w = slow::watch(slow::What::Fetch);
     let Some(d) = instance::device(device) else { return vk::Result::ERROR_DEVICE_LOST };
     let rest = ranges(count, list);
     if rest.is_empty() { return vk::Result::SUCCESS; }
@@ -352,6 +357,7 @@ pub unsafe extern "system" fn features(gpu: vk::PhysicalDevice, out: *mut vk::Ph
     let Some(i) = instance::latest() else { return };
     (i.raw.fp_v1_1().get_physical_device_features2)(gpu, out);
     if textures::needed(&i, gpu) { (*out).features.texture_compression_bc = vk::TRUE; }
+    if i.sdl { crate::sdl::tell(&mut (*out).features); }
     crate::timing::tell_features((*out).p_next);
     if !instance::places(&i, gpu) { return; }
     if let Some(f) = find_mut::<vk::PhysicalDeviceMapMemoryPlacedFeaturesEXT>((*out).p_next, vk::StructureType::PHYSICAL_DEVICE_MAP_MEMORY_PLACED_FEATURES_EXT) {

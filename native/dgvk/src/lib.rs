@@ -10,7 +10,9 @@ mod exports;
 mod instance;
 mod memory;
 mod record;
+mod sdl;
 mod shaders;
+mod slow;
 mod surface;
 mod swapchain;
 mod textures;
@@ -190,6 +192,7 @@ pub unsafe extern "system" fn vkGetDeviceProcAddr(device: vk::Device, name: *con
     if d.placed.is_some() || d.textures { if let Some(f) = placing(name_text) { return Some(f); } }
     if d.textures { if let Some(f) = unpacking(name_text) { return Some(f); } }
     if let Some(f) = record::function(device, name_text) { return Some(f); }
+    if let Some(f) = slow::function(name_text) { return Some(f); }
     let gdpa = d.instance.raw.fp_v1_0().get_device_proc_addr;
     gdpa(device, name).or_else(|| gdpa(device, core_name(CStr::from_ptr(name))?.as_ptr()))
 }

@@ -1211,6 +1211,39 @@ class CoreTest {
         assertNull(p("readme.txt")); assertNull(p("drive_c/users/../../x")); assertNull(p("drive_c/windows/system.ini"))
     }
 
+    @Test fun `saves for Mac games find their place`() {
+        val d = java.nio.file.Files.createTempDirectory("macsaves").toFile(); val sup = "mac/Library/Application Support"
+        fun has(n: String) = File(d, n).apply { parentFile!!.mkdirs(); writeText("x") }
+        fun p(n: String, game: String = "") = com.directgames.core.MacSaves(d, game).place(n)
+        // From a Mac, however much of it was packed; games of the App Store have a home of their own.
+        assertEquals("$sup/A/1.sav", p("Users/me/Library/Application Support/A/1.sav")); assertEquals("$sup/A/1.sav", p("Application Support/A/1.sav"))
+        assertEquals("$sup/A/1.sav", p("Library/Containers/com.a/Data/Library/Application Support/A/1.sav")); assertEquals("mac/Library/Preferences/a.plist", p("Library/Preferences/a.plist"))
+        for (n in listOf("__MACOSX/Library/Application Support/A/._1.sav", "Library/Application Support/A/.DS_Store", "Library/Application Support/../../../x", "Library/Application Support/A/Caches/x", "readme.txt")) assertNull(n, p(n))
+        // Machlator's own export.
+        assertEquals("$sup/CD Projekt Red/Cyberpunk 2077/saves/AutoSave-0/sav.dat", p("home/Library/Application Support/CD Projekt Red/Cyberpunk 2077/saves/AutoSave-0/sav.dat"))
+        assertEquals("$sup/CD Projekt Red/Cyberpunk 2077/UserSettings.json", p("home/Library/Application Support/CD Projekt Red/Cyberpunk 2077/UserSettings.json"))
+        assertEquals("mac/Documents/A/1.sav", p("home/Documents/A/1.sav")); assertEquals("mac/Library/Saved Games/1", p("home/Library/Saved Games/1")); assertNull(p("manifest.json"))
+        assertEquals("mac/Documents/A/1.sav", p("Documents/A/1.sav"))
+        // From Windows, where Steam says what goes where.
+        val cp = "$sup/CD Projekt Red/Cyberpunk 2077/saves"
+        for (n in listOf("drive_c/users/steamuser/Saved Games/CD Projekt Red/Cyberpunk 2077", "windows/users/x/Saved Games/CD Projekt Red/Cyberpunk 2077", "Cyberpunk 2077", "CD Projekt Red/Cyberpunk 2077/saves")) assertEquals("$cp/AutoSave-0/sav.dat", p("$n/AutoSave-0/sav.dat"))
+        assertEquals("$cp/ManualSave-12/sav.dat", p("my saves/ManualSave-12/sav.dat", "Cyberpunk 2077")); assertNull(p("ManualSave-12/sav.dat"))
+        assertEquals("$sup/Supergiant Games/Hades/Profile1.sav", p("drive_c/users/x/Documents/Saved Games/Hades/Profile1.sav"))
+        assertTrue(com.directgames.core.MacSaves(d).fresh)
+        // Otherwise by what the game has made.
+        has("Library/Application Support/Maker/Game/saves/slot-1/data.bin"); has("Library/Application Support/Maker/Game/settings.ini"); has("Library/Application Support/com.b/profile_0.dat")
+        val g = "$sup/Maker/Game"
+        assertEquals("$g/saves/slot-2/data.bin", p("drive_c/users/x/AppData/LocalLow/Maker/Game/slot-2/data.bin")); assertEquals("$g/settings.ini", p("drive_c/users/x/AppData/LocalLow/Maker/Game/settings.ini"))
+        assertEquals("$g/saves/slot-2/data.bin", p("saves/slot-2/data.bin")); assertEquals("$g/saves/slot-7/data.bin", p("backup/slot-7/data.bin")); assertEquals("$sup/com.b/profile_3.dat", p("profile_3.dat"))
+        // Never over another save.
+        assertNull(p("Slot7/data.bin")); assertNull(p("drive_c/users/x/AppData/Local/Other/data.bin")); assertFalse(com.directgames.core.MacSaves(d).fresh)
+        // A backup of the Windows version goes in and comes out as one for the Mac.
+        val zip = File(d, "in/w.zip").apply { parentFile!!.mkdirs() }
+        java.util.zip.ZipOutputStream(zip.outputStream()).use { z -> z.putNextEntry(java.util.zip.ZipEntry("mac/Library/Application Support/A/s")); z.write(byteArrayOf(7)); z.closeEntry() }
+        val home = File(d, "home"); com.directgames.core.Saves.restore(zip, File(d, "win"), null, clear = false, home = home)
+        assertEquals(7, File(home, "Library/Application Support/A/s").readBytes().single().toInt()); assertFalse(File(d, "win").exists())
+    }
+
     @Test fun `logs keep five starts and no secrets`() {
         val d = java.nio.file.Files.createTempDirectory("logs").toFile()
         for (i in 1..7) java.io.File(d, "2026-12-2${i}_10-00-00").apply { mkdirs() }.resolve("wine.log").writeText("x")
@@ -1253,6 +1286,95 @@ class CoreTest {
         val all = to.listFiles()!!.joinToString("\n") { it.readText() }
         assertTrue(all, "init failed" in all && "mail <redacted:email>" in all && "Some One" !in all && "never" !in all && "game/Engine/Binaries/ThirdParty/Steamworks/Steamv153/Win64/steam_api64.dll (5)" in all && "Documents/B/secret.log (5)" in all && "Steam/x.log" !in all && "/users/steamuser/AppData/Local/DeadByDaylight" in all)
         d.walkBottomUp().filter { !java.nio.file.Files.isSymbolicLink(it.toPath()) || it.delete() }.forEach { it.delete() }
+    }
+
+    @Test fun `a game's own logs are found under every name of the player`() {
+        val logs = com.directgames.core.GameLogs
+        val d = java.nio.file.Files.createTempDirectory("own").toFile()
+        for (u in listOf("xuser", "steamuser")) File(d, "users/$u/AppData/LocalLow/Team Cherry/Game/$u.log").apply { parentFile!!.mkdirs(); writeText("x") }
+        java.nio.file.Files.createSymbolicLink(File(d, "users/linked").toPath(), File(d, "users/xuser").toPath())
+        assertEquals(setOf("xuser.log", "steamuser.log"), logs.find(d, null, 0).map { it.name }.toSet())
+        assertEquals(2, logs.find(d, null, 0).size)
+        File(d, "users/linked").delete(); d.deleteRecursively()
+    }
+
+    /** A dump as Windows writes it: one part "Game.dll", one thread, an access violation in it. */
+    private fun dump(narrow: Boolean = false, small: Boolean = false): ByteArray {
+        val b = java.nio.ByteBuffer.allocate(4000).order(java.nio.ByteOrder.LITTLE_ENDIAN); val base = 0x7b000000L
+        b.putInt(0, 0x504D444D); b.putInt(8, 4); b.putInt(12, 32)
+        for ((i, s) in listOf(7 to 100, 3 to 200, 4 to 300, 6 to 600).withIndex()) { b.putInt(32 + 12 * i, s.first); b.putInt(32 + 12 * i + 8, s.second) }
+        b.putShort(100, if (narrow) 0 else 9)
+        b.putInt(200, 1); b.putInt(204, 0x150); b.putLong(204 + 24, 0x10000L); b.putInt(204 + 32, 64); b.putInt(204 + 36, 3000)
+        b.putInt(300, 1); b.putLong(304, base); b.putInt(312, 0x5000); b.putInt(324, 500)
+        b.putInt(328, 0xFEEF04BD.toInt()); b.putInt(336, ((if (small) 10 else 2022) shl 16) or 3); b.putInt(340, 52 shl 16)
+        val name = "C:\\users\\somebody\\Game.dll".toByteArray(Charsets.UTF_16LE); b.putInt(500, name.size); name.forEachIndexed { i, c -> b.put(504 + i, c) }
+        b.putInt(600, 0x150); b.putInt(608, 0xC0000005.toInt()); b.putLong(624, base + 0x148f); b.putInt(632, 2); b.putLong(640, 0); b.putLong(648, 0x10); b.putInt(764, 1000)
+        if (narrow) { b.putInt(1000 + 0xC4, 0x10008); b.putInt(3004, (base + 1).toInt()); b.putInt(3012, (base + 0x222).toInt()) }
+        else { b.putLong(1000 + 0x98, 0x10010L); b.putLong(3000, base + 1); b.putLong(3024, base + 0x222) }
+        return b.array()
+    }
+
+    @Test fun `a crash dump tells which part crashed`() {
+        val read = com.directgames.core.CrashDump
+        for (narrow in listOf(false, true)) assertEquals(listOf("Crash: access violation, reading 0x10 (c0000005)", "At: Game.dll+0x148f", "On the stack, newest first: Game.dll+0x222", "Parts: Game.dll 2022.3.52-0", ""), read.read(dump(narrow))!!.lines())
+        assertEquals(null, read.read("no dump, but long enough to look like one".toByteArray()))
+        val d = java.nio.file.Files.createTempDirectory("dump").toFile()
+        val cut = File(d, "cut.dmp").apply { writeBytes(dump().copyOf(610)) }; assertEquals(null, read.read(cut))
+        // Unity's report lies in "Temp", of which nothing else is wanted.
+        fun put(n: String, b: ByteArray, t: Long = 9_000L) = File(d, "c/users/xuser/AppData/Local/$n").apply { parentFile!!.mkdirs(); writeBytes(b); setLastModified(t) }
+        put("Temp/Maker/Game/Crashes/Crash_2/crash.dmp", dump(small = true)); put("Temp/Maker/Game/Crashes/Crash_2/Player.log", "Crash!!!".toByteArray())
+        put("Temp/Maker/Game/Crashes/Crash_1/crash.dmp", dump(), 1_000L); put("Temp/Maker/Game/other/x.log", "x".toByteArray()); put("Temp/setup.log", "x".toByteArray())
+        val to = File(d, "to").apply { mkdirs() }; val logs = com.directgames.core.GameLogs
+        logs.bring(File(d, "c"), null, 5_000L, to)
+        assertEquals(setOf("game-Player.log", "game-crash.txt", "game-files.txt"), to.list()!!.toSet())
+        val told = File(to, "game-crash.txt").readText()
+        assertTrue(told, "Crash_2/crash.dmp" in told && "At: Game.dll+0x148f" in told && "Crash_1" !in told && "somebody" !in told)
+        com.directgames.core.Scrub.file(File(to, "game-crash.txt")); assertEquals(told.trim(), File(to, "game-crash.txt").readText().trim())
+        assertTrue("Crashes/Crash_2/crash.dmp (4000)" in File(to, "game-files.txt").readText())
+        // Unreal keeps its own beside its logs.
+        put("Game/Saved/Crashes/UE4CC-1/UE4Minidump.dmp", dump()); assertEquals(2, logs.dumps(File(d, "c"), null, 5_000L).size)
+        d.deleteRecursively()
+    }
+
+    @Test fun `saves of another store's version go into the folder this one looks into`() {
+        val saves = com.directgames.core.Saves; val top = "windows/users/xuser/AppData/LocalLow/Team Cherry/Hollow Knight Silksong"
+        fun placed(n: String) = saves.place(n, "xuser")!!
+        val zip = listOf("/drive_c/users/steamuser/AppData/LocalLow/Team Cherry/Hollow Knight Silksong/123456789/user1.dat", "/drive_c/users/steamuser/AppData/LocalLow/Team Cherry/Hollow Knight Silksong/123456789/Restore_Points1/a.dat", "/drive_c/users/steamuser/AppData/LocalLow/Team Cherry/Hollow Knight Silksong/Player.log").map(::placed)
+        val d = java.nio.file.Files.createTempDirectory("rooms").toFile()
+        fun all(steam: Boolean) = saves.rooms(zip.map { it to 5_000_000L }, d, steam).let { r -> zip.map { saves.moved(it, r).removePrefix("$top/") } }
+        // Never started here: the usual name outside of Steam.
+        assertEquals(listOf("default/user1.dat", "default/Restore_Points1/a.dat", "Player.log"), all(false))
+        assertEquals("123456789/user1.dat", all(true)[0])
+        // Brought in under the wrong name before; the game itself wrote into its own folder later.
+        fun put(n: String, t: Long) = File(d, top.removePrefix("windows/") + "/" + n).apply { parentFile!!.mkdirs(); writeText("x"); setLastModified(t) }
+        put("123456789/user1.dat", 5_000_000L); put("default/shared.dat", 9_000_000L); put("Unity/x/values", 10_000_000L)
+        assertEquals("default/user1.dat", all(false)[0])
+        put("48012345678901234/shared.dat", 12_000_000L)
+        assertEquals("48012345678901234/user1.dat", all(false)[0])
+        // The same name, or another game: nothing changes.
+        put("123456789/shared.dat", 20_000_000L); assertEquals("123456789/user1.dat", all(false)[0])
+        assertTrue(saves.rooms(listOf("windows/users/xuser/AppData/LocalLow/Other/Game/123456789/a.sav" to 1L), d, false).isEmpty())
+        d.deleteRecursively()
+    }
+
+    @Test fun `a window of one pixel is not kept`() {
+        val f = File.createTempFile("user", ".reg")
+        fun reg(w: String, h: String) = "WINE REGISTRY Version 2\n\n[Software\\\\Team Cherry\\\\Game] 1\n#time=1\n\"Other\"=dword:00000001\n\"Screenmanager Resolution Height_h2627697771\"=dword:$h\n" +
+            "\"Screenmanager Resolution Use Native_h1405027254\"=dword:00000000\n\"Screenmanager Resolution Width_h182942802\"=dword:$w\n\n[Software\\\\Else] 1\n\"Screenmanager Resolution Width_h182942802\"=dword:00000500\n"
+        f.writeText(reg("00000001", "00000001")); val r = Registry(f); assertTrue(r.dropTiny()); r.save()
+        assertEquals("WINE REGISTRY Version 2\n\n[Software\\\\Team Cherry\\\\Game] 1\n#time=1\n\"Other\"=dword:00000001\n\n[Software\\\\Else] 1\n\"Screenmanager Resolution Width_h182942802\"=dword:00000500\n", f.readText())
+        f.writeText(reg("00000500", "000002d0")); assertFalse(Registry(f).dropTiny())
+        f.writeText("WINE REGISTRY Version 2\n"); assertFalse(Registry(f).dropTiny())
+        f.delete()
+    }
+
+    @Test fun `an Adreno 740 is told how the phone lays out compressed pictures`() {
+        val p = com.directgames.core.PackedPictures
+        fun of(v: String?, gl: String = "", samsung: Boolean = false, model: Int = 740) = p.of(model, v, gl, samsung)
+        for (v in listOf("512.676.76", "512.676.80", "512.700.0", "512.762.10")) assertEquals(v, p.NEW, of(v))
+        for (v in listOf("512.676.53", "512.676", "512.699.10", "garbage", null)) assertNull(v, of(v))
+        assertEquals(p.NEW, of(null, samsung = true)); assertEquals(p.NEW, of("512.676.2", "OpenGL ES 3.2 V@0676.76.1 (GIT@bad34dcf83)"))
+        assertNull(of("512.676.53", "OpenGL ES 3.2 V@0762.10")); assertNull(of("512.762.24", model = 750)); assertNull(of("512.676.53", samsung = true, model = 830))
     }
 
     @Test fun `a network with dead IPv6 is noticed and only its games lose it`() {
@@ -1619,6 +1741,7 @@ class CoreTest {
         assertEquals("libsentry.windows.release.x86_64=d", env(seen("A.exe", "A.pck", "libsentry.windows.release.x86_64.dll", "data_a/GodotSharp.dll"))["WINEDLLOVERRIDES"])
         assertEquals(emptyMap<String, String>(), env(seen("A.exe", "A.pck", "libsentry.windows.release.x86_64.dll", "data_a/GodotSharp.dll", "data_a/Sentry.Godot.dll")))
         assertEquals(mapOf("VKD3D_FEATURE_LEVEL" to "12_2"), env(seen("Hades2.exe")))
+        for (n in listOf("ff7rebirth.exe", "ff7rebirth_.exe")) assertEquals(mapOf("VKD3D_FEATURE_LEVEL" to "12_2", "TU_A7XX_DX12U" to "1"), env(seen(n)))
         // Both parts of this series have the same program name.
         assertEquals(emptyMap<String, String>(), env(seen("KingdomCome.exe", title = "Kingdom Come: Deliverance")))
         assertEquals("6_9", env(seen("KingdomCome.exe", title = "Kingdom Come: Deliverance II"))["VKD3D_SHADER_MODEL"])
@@ -1628,7 +1751,8 @@ class CoreTest {
         // The player's own word stays the only one.
         assertEquals(listOf("-d3d9"), arguments(seen("BatmanOrigins.exe"))); assertEquals(emptyList<String>(), arguments(seen("BatmanOrigins.exe", arguments = listOf("-D3D11"))))
         assertEquals(listOf("/WineDetectionEnabled:False"), arguments(seen("DD2.exe", steam = "2054970"))); assertEquals(emptyList<String>(), arguments(seen("DD2.exe", steam = "2054970", arguments = listOf("/winedetectionenabled:true"))))
-        assertEquals(listOf("--accessibility", "disabled"), arguments(seen("SlayTheSpire2.exe"))); assertEquals(emptyList<String>(), arguments(seen("SlayTheSpire2.exe", arguments = listOf("--accessibility", "always"))))
+        assertEquals(listOf("--accessibility", "disabled", "--rendering-driver", "vulkan"), arguments(seen("SlayTheSpire2.exe"))); assertEquals(emptyList<String>(), arguments(seen("SlayTheSpire2.exe", arguments = listOf("--accessibility", "always", "--rendering-driver", "d3d12"))))
+        assertEquals("0", env(seen("SlayTheSpire2.exe"))["DOTNET_EnableWriteXorExecute"]); assertEquals(null, env(seen("Tower.exe", "Tower.pck", "data_tower/coreclr.dll"))["DOTNET_EnableWriteXorExecute"])
         assertEquals(emptyList<String>(), arguments(seen("Bomb Rush Cyberfunk.exe", arguments = listOf("-job-worker-count=2"))))
 
         /** A program file with these sections and this content in the last one. */
@@ -1997,5 +2121,21 @@ class CoreTest {
         assertEquals("Wine's tahoma.ttf", File(here, "tahoma.ttf").readText())
         assertEquals("the game's", File(here, "arial.ttf").readText())
         WindowsFolder.fonts(File(d, "q"), wine); assertEquals(2, File(d, "q/drive_c/windows/Fonts").list()!!.size)
+    }
+
+    @Test fun `every game finds Windows' usual fonts`() {
+        val d = temp.newFolder()
+        val wine = com.directgames.core.Part(PartType.WINE, "W", File(d, "wine"), true, false)
+        File(d, "wine/share/wine/fonts").mkdirs()
+        val here = File(d, "p/drive_c/windows/Fonts").apply { mkdirs() }
+        File(here, "ARIALBD.TTF").writeText("the game's")
+        val assets = File("src/main/text/fonts")
+        try {
+            WindowsFolder.usual = { n -> if (n == null) assets.list()!!.toList() else File(assets, n).inputStream() }
+            repeat(2) { WindowsFolder.fonts(File(d, "p"), wine, File(d, "own")) }
+            assertEquals((listOf("arial", "times", "cour").flatMap { f -> listOf("", "bd", "i", "bi").map { "$f$it.ttf" } } - "arialbd.ttf" + "ARIALBD.TTF").sorted(), here.list()!!.sorted())
+            assertTrue(File(here, "arial.ttf").readBytes().contentEquals(File(assets, "arial.ttf").readBytes()))
+            assertEquals("the game's", File(here, "ARIALBD.TTF").readText())
+        } finally { WindowsFolder.usual = { emptyList<String>() } }
     }
 }

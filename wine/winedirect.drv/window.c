@@ -66,20 +66,51 @@ static BOOL is_user_desktop( HWND hwnd )
     return hwnd == NtUserGetDesktopWindow() && desktop_is( shellW, sizeof(shellW) );
 }
 
-static void send_order(void)
+/* All top-level windows, the front-most first; the caller frees them. */
+static HWND *top_level_windows( ULONG *count )
 {
-    ULONG count = 256, shown = 0, i;
-    HWND *list = NULL;
+    HWND *list;
     NTSTATUS status;
 
+    *count = 256;
     for (;;)
     {
-        if (!(list = malloc( count * sizeof(*list) ))) return;
-        status = NtUserBuildHwndList( 0, 0, FALSE, FALSE, 0, count, list, &count );
-        if (!status) break;
+        if (!(list = malloc( *count * sizeof(*list) ))) return NULL;
+        status = NtUserBuildHwndList( 0, 0, FALSE, FALSE, 0, *count, list, count );
+        if (!status) return list;
         free( list );
-        if (status != STATUS_BUFFER_TOO_SMALL) return;
+        if (status != STATUS_BUFFER_TOO_SMALL) return NULL;
     }
+}
+
+/* The user wants to see a program: its window that was made small, else its front-most one. The window's
+ * own thread does it, as Windows lets only that one take the front for itself. */
+void program_to_front( HWND any )
+{
+    ULONG count, i;
+    HWND *list, front = 0;
+    DWORD pid, other;
+
+    if (!NtUserGetWindowThread( any, &pid ) || !(list = top_level_windows( &count ))) return;
+    for (i = 0; i < count; i++)
+    {
+        if (list[i] == HWND_BOTTOM || !NtUserIsWindowVisible( list[i] )) continue;
+        if (!NtUserGetWindowThread( list[i], &other ) || other != pid) continue;
+        if (!front) front = list[i];
+        if (!(NtUserGetWindowLongW( list[i], GWL_STYLE ) & WS_MINIMIZE)) continue;
+        front = list[i];
+        break;
+    }
+    free( list );
+    if (front) NtUserPostMessage( front, WM_DIRECT_FRONT, 0, 0 );
+}
+
+static void send_order(void)
+{
+    ULONG count, shown = 0, i;
+    HWND *list = top_level_windows( &count );
+
+    if (!list) return;
     for (i = 0; i < count; i++)
         if (list[i] != HWND_BOTTOM && NtUserIsWindowVisible( list[i] )) list[shown++] = list[i];
     if (shown < count && is_user_desktop( NtUserGetDesktopWindow() )) list[shown++] = NtUserGetDesktopWindow();
@@ -292,6 +323,14 @@ LRESULT direct_WindowMessage( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam 
     static int times;
     RECT screen;
 
+    if (msg == WM_DIRECT_FRONT)
+    {
+        if (NtUserGetWindowLongW( hwnd, GWL_STYLE ) & WS_MINIMIZE) NtUserShowWindow( hwnd, SW_RESTORE );
+        /* A window that is its program's active one already would not come above the others with the call below. */
+        NtUserSetWindowPos( hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE );
+        NtUserSetForegroundWindow( hwnd );
+        return 0;
+    }
     if (msg != WM_DIRECT_WHOLE_SCREEN || !wants_whole_screen( hwnd, &screen )) return 0;
     /* A game that insists on its title bar gets it in the end. */
     if (hwnd != last) { last = hwnd; times = 0; }

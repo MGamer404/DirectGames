@@ -5,6 +5,7 @@
 //! hears how much is being built, so that its loading screen can stay until the bulk is done:
 //! DXVK rebuilds everything a game has used before as soon as the game starts.
 
+use crate::slow;
 use crate::instance::{self, Device};
 use crate::log;
 use ash::vk::{self, Handle};
@@ -29,10 +30,17 @@ fn file(d: &Device) -> Option<PathBuf> {
     Some(PathBuf::from(folder).join(format!("driver-{hex}.bin")))
 }
 
-/// The cache for shaders of our own, where we keep one.
-pub fn own() -> vk::PipelineCache { vk::PipelineCache::from_raw(OURS.load(Relaxed)) }
+/// Our cache, where we keep one. It is that of the newest device; an older one that still lives has none.
+pub fn own(d: vk::Device) -> vk::PipelineCache {
+    if DEVICE.load(Relaxed) != d.as_raw() { return vk::PipelineCache::null(); }
+    vk::PipelineCache::from_raw(OURS.load(Relaxed))
+}
 
 pub unsafe fn start(d: &Device) {
+    for x in [&OURS, &THEIRS] { x.store(0, Relaxed); }
+    SEEDED.store(false, Relaxed);
+    // Games often make a device to try, drop it and make another.
+    DEVICE.store(d.raw.handle().as_raw(), Relaxed);
     if let Some(f) = file(d) {
         let data = std::fs::read(&f).unwrap_or_default();
         let info = vk::PipelineCacheCreateInfo::default().initial_data(&data);
@@ -42,16 +50,18 @@ pub unsafe fn start(d: &Device) {
             log!("{} KB of finished shaders loaded", data.len() / 1024);
         }
     }
-    // Games often make a device to try, drop it and make another.
-    DEVICE.store(d.raw.handle().as_raw(), Relaxed);
     static REPORT: Once = Once::new();
     REPORT.call_once(|| { std::thread::Builder::new().name("shaders".into()).spawn(report).ok(); });
 }
 
 static SEEDED: AtomicBool = AtomicBool::new(false);
 
+/// Nothing of ours may build shaders with the cache any more.
 pub unsafe fn stop(d: &Device) {
+    if own(d.raw.handle()) == vk::PipelineCache::null() { return; }
     save(d);
+    // The report may be saving, too.
+    let _one = SAVING.lock();
     let ours = vk::PipelineCache::from_raw(OURS.swap(0, Relaxed));
     if ours != vk::PipelineCache::null() { d.raw.destroy_pipeline_cache(ours, None); }
     THEIRS.store(0, Relaxed);
@@ -61,9 +71,10 @@ pub unsafe fn stop(d: &Device) {
 static SAVING: Mutex<()> = Mutex::new(());
 
 unsafe fn save(d: &Device) {
-    let (Some(f), ours) = (file(d), vk::PipelineCache::from_raw(OURS.load(Relaxed))) else { return };
-    if ours == vk::PipelineCache::null() { return; }
+    let Some(f) = file(d) else { return };
     let _one = SAVING.lock();
+    let ours = own(d.raw.handle());
+    if ours == vk::PipelineCache::null() { return; }
     let theirs = vk::PipelineCache::from_raw(THEIRS.load(Relaxed));
     if theirs != vk::PipelineCache::null() { let _ = d.raw.merge_pipeline_caches(ours, &[theirs]); }
     let Ok(data) = d.raw.get_pipeline_cache_data(ours) else { return };
@@ -82,8 +93,10 @@ fn report() {
     // The builder has no line to the app; it reads this.
     let tell = std::env::var_os("DG_TELL").is_some();
     let (mut told, mut saved, mut news) = ((0, 0), 0, Instant::now());
+    let mut told_slow = Instant::now();
     loop {
         std::thread::sleep(Duration::from_millis(200));
+        crate::slow::tell(&mut told_slow);
         let now = (ACTIVE.load(Relaxed), DONE.load(Relaxed));
         if now != told {
             if now.1 != told.1 { news = Instant::now(); }
@@ -107,18 +120,20 @@ fn count<T>(n: u32, build: impl FnOnce() -> T) -> T {
     r
 }
 
-fn or_ours(cache: vk::PipelineCache) -> vk::PipelineCache {
-    if cache == vk::PipelineCache::null() { vk::PipelineCache::from_raw(OURS.load(Relaxed)) } else { cache }
+fn or_ours(d: vk::Device, cache: vk::PipelineCache) -> vk::PipelineCache {
+    if cache == vk::PipelineCache::null() { own(d) } else { cache }
 }
 
 pub unsafe extern "system" fn graphics(device: vk::Device, cache: vk::PipelineCache, n: u32, infos: *const vk::GraphicsPipelineCreateInfo, _: *const vk::AllocationCallbacks, out: *mut vk::Pipeline) -> vk::Result {
+    let _w = slow::watch(slow::What::Shaders);
     let Some(d) = instance::device(device) else { return vk::Result::ERROR_DEVICE_LOST };
-    count(n, || (d.raw.fp_v1_0().create_graphics_pipelines)(device, or_ours(cache), n, infos, std::ptr::null(), out))
+    count(n, || (d.raw.fp_v1_0().create_graphics_pipelines)(device, or_ours(device, cache), n, infos, std::ptr::null(), out))
 }
 
 pub unsafe extern "system" fn compute(device: vk::Device, cache: vk::PipelineCache, n: u32, infos: *const vk::ComputePipelineCreateInfo, _: *const vk::AllocationCallbacks, out: *mut vk::Pipeline) -> vk::Result {
+    let _w = slow::watch(slow::What::Shaders);
     let Some(d) = instance::device(device) else { return vk::Result::ERROR_DEVICE_LOST };
-    count(n, || (d.raw.fp_v1_0().create_compute_pipelines)(device, or_ours(cache), n, infos, std::ptr::null(), out))
+    count(n, || (d.raw.fp_v1_0().create_compute_pipelines)(device, or_ours(device, cache), n, infos, std::ptr::null(), out))
 }
 
 pub unsafe extern "system" fn create_cache(device: vk::Device, info: *const vk::PipelineCacheCreateInfo, _: *const vk::AllocationCallbacks, out: *mut vk::PipelineCache) -> vk::Result {
@@ -126,9 +141,9 @@ pub unsafe extern "system" fn create_cache(device: vk::Device, info: *const vk::
     let mut copy = *info;
     let data;
     // DXVK makes one empty cache at the start; vkd3d makes many small ones later, which stay as they are.
-    let first = copy.initial_data_size == 0 && OURS.load(Relaxed) != 0 && THEIRS.load(Relaxed) == 0 && !SEEDED.swap(true, Relaxed);
+    let first = copy.initial_data_size == 0 && own(device) != vk::PipelineCache::null() && THEIRS.load(Relaxed) == 0 && !SEEDED.swap(true, Relaxed);
     if first {
-        data = d.raw.get_pipeline_cache_data(vk::PipelineCache::from_raw(OURS.load(Relaxed))).unwrap_or_default();
+        data = d.raw.get_pipeline_cache_data(own(device)).unwrap_or_default();
         (copy.initial_data_size, copy.p_initial_data) = (data.len(), data.as_ptr() as *const _);
     }
     match d.raw.create_pipeline_cache(&copy, None) {
@@ -143,5 +158,6 @@ pub unsafe extern "system" fn destroy_cache(device: vk::Device, cache: vk::Pipel
         save(&d);
         THEIRS.store(0, Relaxed);
     }
+    let _one = SAVING.lock();
     d.raw.destroy_pipeline_cache(cache, None);
 }

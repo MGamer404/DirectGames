@@ -39,6 +39,7 @@ import com.directgames.core.Lossless
 import com.directgames.core.Pace
 import com.directgames.core.PartType
 import com.directgames.core.Paths
+import com.directgames.core.PackedPictures
 import com.directgames.core.Phone
 import com.directgames.core.Settings
 import com.directgames.core.Words
@@ -231,6 +232,7 @@ class StreamActivity : PlayScreen(), Stream.Told {
             }
             Screen.refresh(hz, shown.toFloat())
             val shaders = if (l.made == Look.LSFG) runCatching { Lossless.ready() }.getOrNull() else null
+            PackedPictures.here()
             Screen.look(l.values(if (l.made == Look.LSFG && shaders == null) 0 else l.made), shaders?.path, Components.chosen(PartType.DRIVER, null)?.let { Components.driverFile(it.dir) }?.path)
             s.screen(lens)
         } } }
