@@ -322,8 +322,7 @@ class Runner private constructor(private val process: Process, private val env: 
             if (program != null || desktop && wine.kind.pc) WindowsFolder.loosen(game)
             // The store of the game has its say as soon as the game's Windows is there.
             val store = ready?.invoke()
-            // After the store's part, which may add folders. Only a store's game: its folder is its own.
-            if (game.origin != null) com.directgames.stores.Launch.place(game).takeIf { it.path.startsWith("/storage/") }?.let(::ignoreCapitals)
+            if (game.origin != null) com.directgames.stores.Launch.place(game).takeIf { it.path.startsWith("/storage/") }?.let(::dropMarkers)
             // Without a connection or a sign-in the game starts all the same.
             if (Galaxy.on(game) && program == null && com.directgames.stores.Launch.online(context)) runCatching { Galaxy.start(context, game, prefix) }.onFailure { android.util.Log.w("DirectGames", "gog", it) }
 
@@ -532,12 +531,9 @@ class Runner private constructor(private val process: Process, private val env: 
             return listOf("version", "winmm", "dinput", "dinput8", "dsound", "xinput1_3", "msacm32", "dbghelp", "winhttp").filter { "$it.dll" in here && !(it == "xinput1_3" && microsofts(File(dir, "$it.dll"))) }
         }
 
-        /**
-         * In a phone's shared storage capitals do not count, but Wine cannot tell, and reads a whole folder through for
-         * every file that is not there; BioShock asks thousands of times. An empty .ciopfs is Wine's own sign for this.
-         */
-        internal fun ignoreCapitals(folder: File) {
-            folder.walkTopDown().maxDepth(12).filter { it.isDirectory }.take(20_000).forEach { runCatching { File(it, ".ciopfs").createNewFile() } }
+        /** Up to XMB 0.8.9.1 the app left an empty .ciopfs in every folder of a store's game. Today's Wine is faster without. */
+        internal fun dropMarkers(folder: File) {
+            folder.walkTopDown().maxDepth(12).filter { it.isDirectory }.take(20_000).forEach { d -> File(d, ".ciopfs").takeIf { it.isFile && it.length() == 0L }?.delete() }
         }
 
         /** Microsoft's controller file where a game brings it: beside the program, or in the bin folders below, as Valve's games do. */

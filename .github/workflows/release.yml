@@ -38,12 +38,15 @@ jobs:
         run: |
           read -r name sum < pack/PARTS
           gh run download "$RUN" -n DirectGames-app-only -D "$RUNNER_TEMP/app"
-          # Upstream's packed parts, held to the fingerprint in pack/PARTS. Upstream drops old parts releases, but the app
-          # of the version this one is built on (the tag without its last number) carries them.
-          v=${TAG%.*}
-          gh release download "$v" --repo The412Banner/DirectGames -p "DirectGames-${v#v}.apk" -O "$RUNNER_TEMP/upstream.apk"
-          unzip -q "$RUNNER_TEMP/upstream.apk" 'assets/base/*' -d "$RUNNER_TEMP/unpacked"
-          mv "$RUNNER_TEMP/unpacked/assets/base" "$RUNNER_TEMP/base"
+          # The packed parts, held to the fingerprint in pack/PARTS. Our own draft of that name, if parts.yml made one
+          # (parts upstream has not released). Else upstream's: it drops old parts releases, but the app of the version
+          # this one is built on (the tag without its last number) carries them.
+          if ! gh release download "$name" -D "$RUNNER_TEMP/base"; then
+            v=${TAG%.*}
+            gh release download "$v" --repo The412Banner/DirectGames -p "DirectGames-${v#v}.apk" -O "$RUNNER_TEMP/upstream.apk"
+            unzip -q "$RUNNER_TEMP/upstream.apk" 'assets/base/*' -d "$RUNNER_TEMP/unpacked"
+            mv "$RUNNER_TEMP/unpacked/assets/base" "$RUNNER_TEMP/base"
+          fi
           echo "$sum  $RUNNER_TEMP/base/base.json" | sha256sum -c
           python3 -c "
           import hashlib, json, sys
