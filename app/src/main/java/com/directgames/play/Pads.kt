@@ -7,6 +7,7 @@ import android.os.Vibrator
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.directgames.beam.Seat
 import com.directgames.core.Paths
 import com.directgames.core.Handling
 import com.directgames.core.Settings
@@ -60,38 +61,76 @@ class Pads(private val context: Context, private val way: Way = Direct, private 
             d.motionRanges.any { it.axis == MotionEvent.AXIS_X && abs(it.min) > 0 }
     }
 
-    private class State {
-        var device: Int? = null
+    /** Somebody with a controller. [key] is the same each time; [where]: null = at this device. */
+    private class State(val key: String, val name: String, val where: String? = null, val device: Int? = null) {
+        var player = -1
+        var shake: ((Int, Int, Int) -> Unit)? = null
         var buttons = 0
         var keys = 0
         var hat = 0
         val axes = FloatArray(6)
         val triggers = Triggers()
         var vibrating = false
+        var usedAt = 0L
+        fun rest() { buttons = 0; keys = 0; hat = 0; axes.fill(0f); triggers.release() }
     }
 
-    private val places = Array(PLACES) { State() }
+    private val all = ArrayList<State>()
     private val opened = BooleanArray(PLACES)
-    /** The buttons on the screen; they play together with the first controller. */
+    /** The buttons on the screen; they play together with the first player. */
     private var screen: PadState? = null
+    /** All that one player does, put together; used again each time. */
+    private val sum = PadState()
 
     private val mapped = keys?.let(::PadKeys)
     /** What a real controller does, less what is mapped; used again each time. */
     private val real = PadState()
 
-    private fun open(n: Int) { if (!opened[n]) { opened[n] = true; way.open(n) } }
+    private fun open(n: Int) { if (n in opened.indices && !opened[n]) { opened[n] = true; way.open(n) } }
     private val socket = if (way !== Direct) null else runCatching { DatagramSocket(PORT, InetAddress.getByName("127.0.0.1")) }.getOrNull()
 
     init { if (socket != null) thread(name = "vibration", isDaemon = true) { listen(socket) } }
 
-    private fun place(device: Int): Int {
-        places.indexOfFirst { it.device == device }.let { if (it >= 0) return it }
-        val free = places.indexOfFirst { p -> p.device.let { it == null || InputDevice.getDevice(it) == null } }
-        if (free < 0) return -1
-        places[free] = State().apply { this.device = device }
-        open(free)
-        publish(free)
-        return free
+    private fun of(device: Int): State? {
+        all.firstOrNull { it.device == device }?.let { return it }
+        all.removeAll { it.device != null && InputDevice.getDevice(it.device) == null }
+        val d = InputDevice.getDevice(device)
+        // Two of the same kind are told apart by Android's number.
+        val key = (d?.descriptor ?: "$device").let { k -> if (all.any { it.key == k }) "$k#$device" else k }
+        return take(State(key, d?.name?.removeSuffix(" Touchpad")?.removeSuffix(" Motion Sensors") ?: "Controller", null, device))
+    }
+    /** What was chosen for it once; else [wish], else the first player nobody is. Null: there is no room. */
+    private fun take(s: State, wish: Int? = null): State? {
+        val n = Settings.player(s.key) ?: wish ?: (0 until PLACES).firstOrNull { n -> all.none { it.player == n && it.key !in beside } } ?: return null
+        s.player = n; all += s
+        open(n); publish(n)
+        return s
+    }
+    /** Who only plays along with the first player takes nobody's place. */
+    private val beside = HashSet<String>()
+
+    /** Who is here, and as which player. */
+    @Synchronized fun seats(): List<Seat> { val now = System.currentTimeMillis(); return all.filter { it.device == null || InputDevice.getDevice(it.device) != null }.map { Seat(it.key, it.name, it.where.orEmpty(), it.player, busy = now - it.usedAt < 400) }.sortedBy { if (it.player < 0) 9 else it.player } }
+    @Synchronized fun assign(key: String, player: Int) {
+        Settings.player(key, player)
+        val s = all.firstOrNull { it.key == key } ?: return
+        val was = s.player
+        s.rest(); beside -= key; s.player = player
+        publish(was); open(player); publish(player)
+    }
+    /** A button in a menu: the list of players shows whose it is. */
+    @Synchronized fun note(device: Int) { all.firstOrNull { it.device == device }?.usedAt = System.currentTimeMillis() }
+
+    /** A controller at the television the game is shown on, null when it is gone. [together]: with the first player here, unless the user chose otherwise. */
+    @Synchronized fun far(key: String, name: String, where: String, s: PadState?, together: Boolean = false, shake: (Int, Int, Int) -> Unit = { _, _, _ -> }) {
+        if (closed) return
+        val at = all.firstOrNull { it.key == key }
+        if (s == null) { if (at != null) { all -= at; beside -= key; publish(at.player) }; return }
+        val p = at ?: run { if (together && Settings.player(key) == null) beside += key; take(State(key, name, where), if (together) 0 else null) } ?: return
+        p.shake = shake
+        if (s.buttons != 0) p.usedAt = System.currentTimeMillis()
+        p.buttons = s.buttons; p.keys = s.cross; s.axes.copyInto(p.axes)
+        publish(p.player)
     }
 
     // ---- aiming by moving the phone (Gyro.kt)
@@ -121,13 +160,13 @@ class Pads(private val context: Context, private val way: Way = Direct, private 
         g.rotation = rotation
         g.tilt.smooth = how.gyroSmooth / 1000f
         val was = g.running
-        if (!g.start(places[0].device)) return
+        if (!g.start(all.firstOrNull { it.player == 0 && it.device != null }?.device)) return
         if (!was) { if (g.source != told) { told = g.source; trace?.note("gyro: ${g.source}; ${Gyro.said()}") }; if (!opened[0]) { open(0); publish(0) } }
     }
     private var mouse: ((Int, Int) -> Unit)? = null
 
     /** A controller that is gone cannot let go of what it held any more. */
-    private fun lost() { for ((n, p) in places.withIndex()) if (p.device?.let { InputDevice.getDevice(it) == null } == true) { places[n] = State(); publish(n) } }
+    private fun lost() { for (p in all.filter { it.device != null && InputDevice.getDevice(it.device) == null }) { all -= p; publish(p.player) } }
 
     private var told: String? = null
 
@@ -175,17 +214,24 @@ class Pads(private val context: Context, private val way: Way = Direct, private 
      * Other games look for controllers only when they start (Ys X: Proud Nordics).
      */
     @Synchronized fun connect(first: Boolean = false) {
-        for (id in InputDevice.getDeviceIds()) if (isPad(InputDevice.getDevice(id))) place(id)
+        for (id in InputDevice.getDeviceIds()) if (isPad(InputDevice.getDevice(id))) of(id)
         if (first) { open(0); publish(0) }
     }
 
     private fun publish(n: Int) {
-        val p = places[n]
+        if (n !in 0 until PLACES) return
+        sum.buttons = 0; sum.cross = 0; sum.axes.fill(0f)
+        for (s in all) if (s.player == n) {
+            sum.buttons = sum.buttons or s.buttons; sum.cross = sum.cross or s.keys or s.hat
+            for (at in 0..2 step 2) if (kotlin.math.hypot(s.axes[at], s.axes[at + 1]) > kotlin.math.hypot(sum.axes[at], sum.axes[at + 1])) { sum.axes[at] = s.axes[at]; sum.axes[at + 1] = s.axes[at + 1] }
+            for (at in 4..5) sum.axes[at] = maxOf(sum.axes[at], s.axes[at])
+        }
+        val p = sum
         val a = p.axes
         val t = screen.takeIf { n == 0 }
         for (at in 0..2 step 2) calm(a[at], a[at + 1]).let { real.axes[at] = it.first; real.axes[at + 1] = it.second }
         real.axes[4] = a[4]; real.axes[5] = a[5]
-        real.buttons = p.buttons; real.cross = p.keys or p.hat
+        real.buttons = p.buttons; real.cross = p.cross
         // Aiming goes by what is held, whatever that does in the game.
         if (n == 0) { pressed = ordered(p.buttons or (t?.buttons ?: 0)); for (i in 0..1) squeezed[i] = maxOf(a[4 + i], t?.axes?.get(4 + i) ?: 0f) }
         // Measuring holds the button for aiming, and that may be a key.
@@ -250,22 +296,19 @@ class Pads(private val context: Context, private val way: Way = Direct, private 
         if (bit < 0 && direction == 0 && trigger < 0) return false
         // Android says again and again that a button is held. The game knows; as a key a direction would stay pressed.
         if (e.repeatCount > 0) return true
-        val n = place(e.deviceId)
-        if (n < 0) return true
-        val p = places[n]
+        val p = of(e.deviceId) ?: return true
+        p.usedAt = System.currentTimeMillis()
         when {
             bit >= 0 -> p.buttons = if (down) p.buttons or (1 shl bit) else p.buttons and (1 shl bit).inv()
             direction != 0 -> p.keys = if (down) p.keys or direction else p.keys and direction.inv()
             else -> { p.triggers.key(trigger - 4, down); p.triggers.put(p.axes) }
         }
-        publish(n)
+        publish(p.player)
         return true
     }
 
     @Synchronized fun motion(e: MotionEvent): Boolean {
-        val n = place(e.deviceId)
-        if (n < 0) return true
-        val p = places[n]
+        val p = of(e.deviceId) ?: return true
         val device = e.device
         fun has(axis: Int) = device?.getMotionRange(axis) != null
         p.axes[0] = e.getAxisValue(MotionEvent.AXIS_X)
@@ -277,7 +320,7 @@ class Pads(private val context: Context, private val way: Way = Direct, private 
         val x = e.getAxisValue(MotionEvent.AXIS_HAT_X)
         val y = e.getAxisValue(MotionEvent.AXIS_HAT_Y)
         p.hat = (if (y < -0.5f) 1 else 0) or (if (x > 0.5f) 2 else 0) or (if (y > 0.5f) 4 else 0) or (if (x < -0.5f) 8 else 0)
-        publish(n)
+        publish(p.player)
         return true
     }
 
@@ -285,7 +328,8 @@ class Pads(private val context: Context, private val way: Way = Direct, private 
     @Synchronized fun release() {
         still()
         forced = null
-        for ((n, p) in places.withIndex()) if (p.device != null) { if (p.vibrating) vibrate(n, 0, 0, 0); p.buttons = 0; p.keys = 0; p.hat = 0; p.axes.fill(0f); p.triggers.release(); publish(n) }
+        for (p in all) { if (p.vibrating) shake(p, 0, 0, 0); p.rest() }
+        for (n in all.map { it.player }.distinct()) publish(n)
         mapped?.letGo()
     }
 
@@ -294,7 +338,8 @@ class Pads(private val context: Context, private val way: Way = Direct, private 
         closed = true
         mapped?.close()
         socket?.close()
-        for ((n, p) in places.withIndex()) { if (p.vibrating) vibrate(n, 0, 0, 0); way.close(n, opened[n]) }
+        for (p in all) if (p.vibrating) shake(p, 0, 0, 0)
+        for (n in 0 until PLACES) way.close(n, opened[n])
     }
 
     // ---- vibration
@@ -314,11 +359,16 @@ class Pads(private val context: Context, private val way: Way = Direct, private 
 
     private fun effect(power: Int, ms: Int) = VibrationEffect.createOneShot(ms.coerceIn(20, 10_000).toLong(), (power / 257).coerceIn(1, 255))
 
-    /** Both motors from 0 to 65535. */
+    /** Player [n]; both motors from 0 to 65535. */
     fun vibrate(n: Int, fullStrong: Int, fullWeak: Int, ms: Int) {
         val strong = fullStrong * Handling.now.vibration / 100
         val weak = fullWeak * Handling.now.vibration / 100
-        val p = places[n]
+        val to = synchronized(this) { all.filter { it.player == n } }
+        // Nobody but the buttons on the screen: the phone itself.
+        if (to.isEmpty()) shake(State("", ""), strong, weak, ms) else to.forEach { shake(it, strong, weak, ms) }
+    }
+    private fun shake(p: State, strong: Int, weak: Int, ms: Int) {
+        p.shake?.let { p.vibrating = strong >= 512 || weak >= 512; it(strong, weak, ms); return }
         val device = p.device?.let { InputDevice.getDevice(it) }
         val stop = strong < 512 && weak < 512
         p.vibrating = !stop

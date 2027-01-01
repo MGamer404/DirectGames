@@ -163,7 +163,7 @@ internal fun BoxScope.overGame(upright: Boolean = false): Modifier {
 @Composable
 fun MenuBody(a: GameActivity, modifier: Modifier, beside: Boolean) {
     val game = a.game
-    val names = listOf("Game", "Frames", "Picture", "HUD", "Controls", "Tasks") + (game?.origin?.store?.takeIf { (it == StoreId.STEAM || it == StoreId.GOG) && !a.desktop }?.let { listOf(it.short) } ?: emptyList())
+    val names = listOf("Game", "Frames", "Picture", "HUD", "Controls", "Tasks") + (game?.origin?.store?.takeIf { (it == StoreId.STEAM || it == StoreId.GOG) && !a.desktop }?.let { listOf(it.short) } ?: emptyList()) + (if (tvThere()) listOf("TV") else emptyList())
     var tab by remember { mutableIntStateOf(Settings.menuTab.coerceIn(names.indices)) }
     // Settings are no Compose state; reading this redraws the lines after a change. They stay the
     // same lines, so the controller keeps its place.
@@ -173,7 +173,7 @@ fun MenuBody(a: GameActivity, modifier: Modifier, beside: Boolean) {
     if (picking) LosslessPicker({ picking = false }) { f -> picking = false; a.lossless(f) { it?.let { w -> Toast.makeText(a, w, Toast.LENGTH_LONG).show() } } }
     MenuFrame(a, game?.name ?: "", names, tab, { tab = it; Settings.menuTab = it; a.picks.open = null }, modifier, beside) {
         version.let {
-            when (tab) {
+            if (names[tab] == "TV") TvLines(a) else when (tab) {
                 0 -> {
                     if (a.menu) Line("Resume") { a.menu = false }
                     Line("Pause") { a.pause() }
@@ -203,6 +203,7 @@ fun MenuBody(a: GameActivity, modifier: Modifier, beside: Boolean) {
                     if (a.openGl) Line("OpenGL FPS graph", onOff(game?.graph == true)) { a.graph(game?.graph != true) }
                 }
                 4 -> {
+                    PlayerLines(a)
                     ControlLines(com.directgames.core.Handling.now, a.layout, true, version, { version++ }, { a.redrawButtons() }, { a.editLayout() }, { a.measureGyro() }) { a.layout(it) }
                 }
                 5 -> {

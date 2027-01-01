@@ -41,12 +41,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** The pages on the XMB's bar; the others rise from below Home. */
-internal val XMB_BAR = listOf(0, 2, 4, 5)
+internal val XMB_BAR = listOf(0, 2, 5, 6)
 
 /** The pages below Home, by their number, in their order: Stores, Downloads, Friends, Retro. */
-internal val XMB_PULL = listOf(1, 6, 7, 3)
-internal const val DOWNLOADS = 6
-internal const val FRIENDS = 7
+internal val XMB_PULL = listOf(1, 7, 8, 3)
+internal const val DOWNLOADS = 7
+internal const val FRIENDS = 8
 private val NAMES = mapOf(1 to "Stores", DOWNLOADS to "Downloads", FRIENDS to "Friends", 3 to "Retro")
 
 /** The words of the pages below Home. [now] ringed: the page that is shown; null: they only peek out under the games. */

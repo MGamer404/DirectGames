@@ -128,6 +128,15 @@ class RecommendedTest {
         assertNull(PadAsk.offer(game("other.exe"), Details.Info(genre = "RPG")))
         for ((s, asks) in mapOf("XBOX" to false, "EPIC" to false, "GOG" to true, "STEAM" to true)) assertEquals(asks, PadAsk.offer(game("other.exe").copy(origin = com.directgames.stores.Origin(com.directgames.stores.StoreId.valueOf(s), "1")), Details.Info(genre = "RPG")) != null)
         for (c in listOf("yes", "partly")) assertNull(PadAsk.offer(store, Details.Info(genre = "RPG", controller = c)))
+        // Counter-Strike: Global Offensive: its page is silent, but it brings its own list of what controllers do and gets them through Steam.
+        val cs = File.createTempFile("csgo", "").apply { delete(); mkdirs() }
+        try {
+            fun steam(input: String) = game("csgo.exe").copy(origin = com.directgames.stores.Origin(com.directgames.stores.StoreId.STEAM, "4465480", options = mapOf("place" to cs.path, "input" to input)))
+            assertEquals(com.directgames.play.PadMap.KEYS, PadAsk.offer(steam(""), Details.Info(genre = "Action")))
+            File(cs, "csgo/cfg/controller_config").mkdirs(); File(cs, "csgo/cfg/controller_config/steam_input_manifest.vdf").writeText("x")
+            assertNull(PadAsk.offer(steam(""), Details.Info(genre = "Action")))
+            assertEquals("without Steam Input it knows none", com.directgames.play.PadMap.KEYS, PadAsk.offer(steam("off"), Details.Info(genre = "Action")))
+        } finally { cs.deleteRecursively() }
         // Switched off for all games, also for those with a layout of their own.
         com.directgames.core.Settings.askKeys = false
         try { assertNull(PadAsk.offer(store, Details.Info(genre = "RPG"))); assertNull(PadAsk.offer(game("swkotor.exe"), null)) } finally { com.directgames.core.Settings.askKeys = true }

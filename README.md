@@ -49,7 +49,7 @@ Some phones give full speed only to games and test programs they know by name. T
 ## 📖 Contents
 
 - [📌 About](#-about)
-- [🆕 What's new in 0.8.8](#-whats-new-in-088)
+- [🆕 What's new in 0.8.9](#-whats-new-in-089)
 - [📸 Screenshots](#-screenshots)
 - [✨ Highlights](#-highlights)
 - [📋 What it can do](#-what-it-can-do)
@@ -64,16 +64,16 @@ Some phones give full speed only to games and test programs they know by name. T
 
 ---
 
-## 🆕 What's new in 0.8.8
+## 🆕 What's new in 0.8.9
 
-- Screen recordings have the game's sound
-- Patapon 1+2 Replay no longer closes right after the start with SteamLite
-- Silksong: saves from another store's version are found
-- Import puts a save into the game at once, without a second tap
-- Frame generation stays even in games below about 17 pictures a second
-- Share log says where a game crashed
+- Server list for 21 Steam games whose players run their own servers
+- Join starts the game and goes straight to the server
+- Counter-Strike: Global Offensive plays online, with a controller
+- Slower phones get the time they need to start a game
+- Controllers no longer stop working in all games after one game sets itself up
+- Very short taps on the screen reach the game
 
-All of it: [release 0.8.8](https://github.com/The412Banner/DirectGames/releases/tag/v0.8.8). Earlier versions are under [Releases](https://github.com/The412Banner/DirectGames/releases).
+All of it: [release 0.8.9](https://github.com/The412Banner/DirectGames/releases/tag/v0.8.9). Earlier versions are under [Releases](https://github.com/The412Banner/DirectGames/releases).
 
 ---
 
@@ -85,6 +85,7 @@ All of it: [release 0.8.8](https://github.com/The412Banner/DirectGames/releases/
 | ![Retro](docs/screenshots/retro-shelf.jpg)<br>Retro: your own games of old consoles, on a shelf | ![A PlayStation 2 game](docs/screenshots/retro-game.jpg)<br>San Andreas for the PlayStation 2, with frame generation |
 | ![Two screens](docs/screenshots/two-screens.jpg)<br>A second screen beside the game: the numbers, or the menu | ![Held upright](docs/screenshots/upright.jpg)<br>Held upright: a Sega game, and a Windows program with a controller or a touchpad |
 | ![Halo Infinite](docs/screenshots/halo.jpg)<br>Halo Infinite, the start of an online match | ![Storage](docs/screenshots/storage.jpg)<br>Storage: every game with its size and place |
+| ![Servers](docs/screenshots/servers.jpg)<br>Servers that players run, for Counter-Strike: Global Offensive | ![Counter-Strike: Global Offensive](docs/screenshots/csgo.jpg)<br>Counter-Strike: Global Offensive, a match joined from that list |
 | ![GTA Online](docs/screenshots/gta-online.jpg)<br>GTA Online with the HUD on top | [![Rocket League, video](docs/screenshots/rocket-league-video.jpg)](https://youtu.be/oOa3WpRc6QQ)<br>Rocket League, online with Easy Anti-Cheat ([video](https://youtu.be/oOa3WpRc6QQ)) |
 
 <details>
@@ -132,6 +133,7 @@ All of it: [release 0.8.8](https://github.com/The412Banner/DirectGames/releases/
 - **Recomps, an experiment.** Fans have rebuilt some PC games to run directly on Android. A page lists these ports, your own games first, and sets them up with the files of your own copy. So far it was tried with several of the developer's own games, not thoroughly beyond that.
 - **Retro: old consoles, from the Atari 2600 to the PlayStation 2 and Wii.** Point the app at your folder with games and each of 34 consoles gets its place, with covers and its own settings. The engines are those of RetroArch, made by the emulators' own authors, and are loaded when you first need one. DirectGames brings no games and no BIOS files; you use those of your own consoles.
 - **A second screen.** On handhelds with two screens, with a screen you plug in, or on a television: the game on one, and on the other the numbers, the menu, big buttons of your own, a touchpad with keyboard, or Steam's friends and guides. Nintendo DS games get one display for each of their screens.
+- **Servers that players run.** Games such as Counter-Strike: Global Offensive have a list of servers in the app, with map, players and how fast each one answers; Join starts the game and goes straight there.
 - **Sideways or upright.** Windows games and old consoles can be played with the phone held upright, the picture at the top and the buttons below it.
 - **Steam games offline.** After one start online a game also starts without Steam's servers, even with no internet.
 - **33 languages**, chosen at the first start.
@@ -165,6 +167,7 @@ Tap a line to open it.
 - Steam and GOG beside the game: friends, chat and achievements in the in-game menu, and a card over the game when an achievement unlocks or a message comes
 - Steam games start with SteamLite (a small Steam that runs beside the game and stays signed in until the game has really ended), online or in Steam's own offline mode, or with Goldberg; guides are in the game's menu, keep the place where you stopped reading and can have larger letters
 - Rockstar's games from Steam ask for *Steam* or *Rockstar only* instead; both use the same saves. Grand Theft Auto V has *GTA Online* as a third choice, always with Steam
+- A Servers button for 21 Steam games whose players run their own servers, such as Counter-Strike, Left 4 Dead 2, Team Fortress 2 and Garry's Mod, in the library and on the game's page: near you, with room, with people, by map, your favorites and the ones you were on before
 - A BattlEye switch for games that bring it (a game's options > System); it is on by itself for Unturned
 - Games with Easy Anti-Cheat ask once before the first start, then everything is set up by itself (Snapdragon with Adreno 600 and newer, signed in to Steam). Halo Infinite then shows Microsoft's sign-in page for your Xbox account
 - Games added by hand never ask for an Ubisoft or EA login; those that have such files get a switch for it (Options > Game)
@@ -215,6 +218,7 @@ Tap a line to open it.
 
 - Controllers with vibration, mouse and keyboard, and touch layouts you can edit and share, with their opacity in steps of 10 %. The buttons also come for a game started from the Windows desktop. L2 and R2 also count on controllers that only send presses for them, a setting Retroid handhelds have. For games that only know a keyboard, a controller's buttons and sticks can press keys and work the mouse, set for all games or for one; the app offers it by itself where the store lists no controller support. The Home button opens the menu
 - A second screen, built in, plugged in or a television (there with Game > Second screen > On, in the menu of a running game), for Windows and Mac games, old consoles and Xbox streams: numbers with quick switches, the whole menu, Steam and GOG, and swapping it with the game while you play
+- A TV page and a TV tab in the menu of a running game, for DirectGames-TV, an app for televisions that is still being tested
 - To play from there: up to 20 big buttons of your own for each game, a touchpad with keyboard in many languages, and a whole controller, also beside a real one, with layouts you can arrange and share, so that a phone alone is enough on a television. Whether a game uses the second screen can be set for each one
 - Windows games upright: a controller or a touchpad with keys below the picture, with its own button layout
 - Gyro aiming with the phone, or with a controller that has its own (Android 12 and newer): always or while a button is held, with speed, smoothing and an automatic fit for each game
@@ -224,6 +228,7 @@ Tap a line to open it.
 - Processor cores for each game: automatic, all, or your own choice, also while it runs, with name and speed of every core
 - A task manager in that menu: end, start and switch to Windows programs, use of each processor core, the graphics chip and the memory, and what the game runs with
 - Leaving the app pauses the game completely, so it uses no power in the background. The app's icon brings you back to it, with a Resume button
+- A slow phone gets the time it needs to start a game; the app first waits for Windows itself
 - Closing a game gives it time to finish writing its settings and saves
 - Screen recorders can take the game's sound along
 
@@ -257,7 +262,7 @@ Tap a line to open it.
 
 ## ⚡ Speed
 
-AIO Graphics Test's cube at 1280x720 on an AYN Odin 3 Portal, frames a second, the same driver and DirectX parts in both versions. The way to the display is the same from 0.7 to 0.8.8:
+AIO Graphics Test's cube at 1280x720 on an AYN Odin 3 Portal, frames a second, the same driver and DirectX parts in both versions. The way to the display is the same from 0.7 to 0.8.9:
 
 | | 0.6 | 0.7 and later |
 |---|---|---|
@@ -293,7 +298,7 @@ What is only for Mali is not shown on other phones.
 
 | | State |
 |---|---|
-| Played on an AYN Odin 3 Portal (Snapdragon) | Cyberpunk 2077, Horizon Zero Dawn, Star Wars: Knights of the Old Republic, Grand Theft Auto IV, Grand Theft Auto V (from Steam: Story Mode with and without Steam, and GTA Online), Rocket League (Epic Games, online), DiRT Showdown, The Crew 2, Titanfall 2, DOOM + DOOM II, Saints Row: The Third Remastered, Noita, Brawlhalla, Balatro, Ninja Gaiden Sigma, Streets of Rage Remake, Trackmania (Ubisoft), STAR WARS Jedi: Survivor (EA, from Steam, with its save from EA's cloud); Sekiro, Mewgenics and Hades (Steam) started and ran, Left 4 Dead 2 started offline; Assassin's Creed Origins streamed from Xbox; the Android port of Streets of Rage Remake played with a controller |
+| Played on an AYN Odin 3 Portal (Snapdragon) | Cyberpunk 2077, Horizon Zero Dawn, Star Wars: Knights of the Old Republic, Grand Theft Auto IV, Grand Theft Auto V (from Steam: Story Mode with and without Steam, and GTA Online), Rocket League (Epic Games, online), Counter-Strike: Global Offensive (Steam, online), DiRT Showdown, The Crew 2, Titanfall 2, DOOM + DOOM II, Saints Row: The Third Remastered, Noita, Brawlhalla, Balatro, Ninja Gaiden Sigma, Streets of Rage Remake, Trackmania (Ubisoft), STAR WARS Jedi: Survivor (EA, from Steam, with its save from EA's cloud); Sekiro, Mewgenics and Hades (Steam) started and ran, Left 4 Dead 2 started offline; Assassin's Creed Origins streamed from Xbox; the Android port of Streets of Rage Remake played with a controller |
 | Seen running on a REDMAGIC 12 Pro (Snapdragon) | Brawlhalla, Left 4 Dead 2 and Counter-Strike: Source, all three online; Need for Speed Most Wanted (EA), Timespinner (.NET), Crypt of the NecroDancer, Dead Frontier 2 up to its login; a game streamed from Xbox; as Mac games Control and DEFCON |
 | Pocket FIT (Snapdragon), from a tester | Hollow Knight: Silksong from GOG |
 | motorola signature 27 (Snapdragon, Adreno 850), from a tester | Patapon 1+2 Replay from Steam |
@@ -307,7 +312,7 @@ What is only for Mali is not shown on other phones.
 | Mac games | DEFCON from Steam, signed in online, on the Odin 3 Portal and the REDMAGIC 12 Pro, and Control from a .dmg on the latter. For Intel Macs, experimental: Hades at 120 pictures a second in the House of Hades, and Blasphemous up to its menu, both on the Odin 3 Portal. From a tester's pictures on a Galaxy S25 Ultra: Sonic Dream Team at 120 pictures a second, Gear.Club Stradale, Lies of P and Sniper Elite 4. Oceanhorn 3 crashes at the start |
 | Retro | 111 games of 31 consoles started on the Odin 3 Portal, each at its console's own speed; Burnout 3, Grand Theft Auto: San Andreas and Need for Speed Underground 2 (PlayStation 2) at 60 pictures a second. On the REDMAGIC 12 Pro PlayStation 2, GameCube, PSP and Dreamcast. Burnout 3 now and then stands still at its first loading bar with frame generation on |
 | Second screen | the Odin 3 Portal on a television: DiRT Showdown and an Xbox stream, swapped while they ran, and Rocket League played there. Nintendo DS games on two displays at full speed |
-| Steam online | Brawlhalla signed in; Left 4 Dead 2 on a server with VAC on; Counter-Strike: Source for half an hour on a server |
+| Steam online | Brawlhalla signed in; Left 4 Dead 2 on a server with VAC on; Counter-Strike: Source for half an hour on a server; Counter-Strike: Global Offensive in matches on servers with VAC, joined from the app's list, with a controller |
 | GOG online | DOOM + DOOM II: co-op and deathmatch played. Saints Row: The Third Remastered: reaches GOG's matchmaking |
 | x86-64 Wine | runs GTA Online and Unturned; few other games tried |
 | Not possible | games that need anti-cheat inside the Windows kernel, such as Battlefield 1 with EA's own, and some with strong copy protection; games whose makers have not switched on Easy Anti-Cheat or BattlEye for Linux |
@@ -379,7 +384,7 @@ Like Winlator, Bannerlator, GameNative and other apps of its kind, DirectGames b
 
 [Wine](https://www.winehq.org) and [Proton](https://github.com/ValveSoftware/Proton) · [FEX](https://github.com/FEX-Emu/FEX) · [Box64](https://github.com/ptitSeb/box64) · [cross86](https://github.com/asLody/cross86) · [DXVK](https://github.com/doitsujin/dxvk) · [VKD3D-Proton](https://github.com/HansKristian-Work/vkd3d-proton) · [Mesa](https://gitlab.freedesktop.org/mesa/mesa) · [Bannerlator](https://github.com/The412Banner/Bannerlator) · [WinNative](https://github.com/The412Banner/WinNative) · [GameNative](https://github.com/utkarshdalal/GameNative) · [Winlator](https://github.com/brunodev85/winlator) · [Winlator Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) · [MaliBridge](https://github.com/ASEbrahim/MaliBridge) · [comet](https://github.com/imLinguin/comet) · [DroidDeck](https://gitlab.com/droiddeck/DroidDeck) · [Recompa](https://recompa.app) and [Decomp Buddy](https://decompbuddy.com) · [Wine Mono](https://github.com/wine-mono/wine-mono) · [Machlator](https://github.com/K1rAQu/Machlator)
 
-Thanks to everyone who sends logs and tries test versions, for 0.7 to 0.8.8 above all IIIap, Alejandro Hernández, Andy Tran, Babizi Games, BigBlackClark0318, Breezyboy, Delta, chryss, Dan300087, Dante, diaodawusuowei, dx, FYZ, GosuC4tch3r, iamtooshaar, K2BP, KRN, lgc2935, nash333, nepnep, Odonic, Pro Rat, REF4IK, Rithy-T, s0j0urn3r4, Tolya, Void and Xav. Code from outside: [poyrazmuhasebe](https://github.com/poyrazmuhasebe) (buttons as keys, sound of videos, sizes before an installation, the on-screen controller from the start, fixes for copies from other stores, a list of games that survives a restart, Slay the Spire 2, games on the home screen).
+Thanks to everyone who sends logs and tries test versions, for 0.7 to 0.8.9 above all IIIap, Alejandro Hernández, Andy Tran, Babizi Games, BigBlackClark0318, Breezyboy, Delta, chryss, Dan300087, Dante, diaodawusuowei, dx, FYZ, GosuC4tch3r, iamtooshaar, K2BP, KRN, lgc2935, nash333, nepnep, Odonic, Pro Rat, REF4IK, Rithy-T, RiverNet, s0j0urn3r4, Tolya, Void and Xav. Code from outside: [poyrazmuhasebe](https://github.com/poyrazmuhasebe) (buttons as keys, sound of videos, sizes before an installation, the on-screen controller from the start, fixes for copies from other stores, a list of games that survives a restart, Slay the Spire 2, games on the home screen).
 
 The idea of giving frames straight to Android's display was first shown by Pipetto's [DisplayX](https://github.com/Pipetto-crypto/DisplayX); none of its code is used. The idea of telling a game which processor cores it has comes from StevenMXZ's Winlator Ludashi, first seen [here](https://github.com/StevenMXZ/Winlator-Ludashi/commit/cd656172adf893e77ce2d2c83eff9dcf7667e187). The full list with licences is in [docs/CREDITS.md](docs/CREDITS.md).
 

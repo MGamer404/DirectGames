@@ -40,15 +40,41 @@ const NO_INPUT: [u32; 1] = [2383200];
 impl Controller {
     /// The layout to load, or nothing where the game reads controllers by itself: it would get every press twice.
     fn layout(&self, app: u32, folder: &Path, client: &Path) -> Option<String> {
-        let actions = Some(self.actions.trim()).filter(|a| !a.is_empty()).and_then(|a| find(folder, a)).filter(|a| a.is_file());
+        let actions = Some(self.actions.trim()).filter(|a| !a.is_empty()).and_then(|a| find(folder, a)).filter(|a| a.is_file()).or_else(|| valves_actions(folder));
         // Valve's own engine has all its input in this file.
         let valves = || self.kind.is_some() && find(folder, "bin/inputsystem.dll").and_then(|f| fs::read(f).ok()).is_some_and(|b| b.windows(11).any(|w| w == b"SteamInput0"));
         match self.input { Input::Off => return None, Input::On => {} , Input::Auto => if NO_INPUT.contains(&app) || actions.is_none() && !valves() { return None; } }
         let text = |f: PathBuf| fs::read(f).ok().filter(|b| !b.is_empty() && b.len() < 4 << 20).map(|b| String::from_utf8_lossy(&b).into_owned());
         let own = actions.as_ref().and_then(|a| a.parent()).and_then(|d| ["xboxone", "xbox360", "generic"].iter().find_map(|k| find(d, &format!("controller_{k}.vdf")).and_then(text)));
         // Valve's templates, as its client picks them. A controller stays a controller where it can.
-        own.or_else(|| text(client.join(format!("controller_base/templates/{}.vdf", match self.kind { Some(6) => "controller_xboxone_wasd", Some(3) => "gamepad+mouse", Some(4 | 5) => "controller_xboxone_gamepad_joystick", _ => "controller_xboxone_gamepad_fps" }))))
+        own.or_else(|| actions.as_deref().and_then(listed)).or_else(|| text(client.join(format!("controller_base/templates/{}.vdf", match self.kind { Some(6) => "controller_xboxone_wasd", Some(3) => "gamepad+mouse", Some(4 | 5) => "controller_xboxone_gamepad_joystick", _ => "controller_xboxone_gamepad_fps" }))))
     }
+}
+
+/// Games of Valve's engine keep their list of actions here, and Steam does not say so (Counter-Strike: Global Offensive).
+fn valves_actions(folder: &Path) -> Option<PathBuf> {
+    fs::read_dir(folder).ok()?.flatten().filter(|e| e.path().is_dir()).find_map(|e| find(&e.path(), "cfg/controller_config/steam_input_manifest.vdf")).filter(|f| f.is_file())
+}
+
+/// The layout a game's own list names for our kind of controller. Many only have one for the PlayStation's, meant for
+/// this kind too: Steam's window for controllers makes it fit, and that window is not here.
+fn listed(actions: &Path) -> Option<String> {
+    let read = |f: &Path| fs::read(f).ok().filter(|b| b.len() < 4 << 20).map(|b| String::from_utf8_lossy(&b).trim_start_matches('\u{feff}').to_string());
+    let list = crate::vdf::parse_text(read(actions)?.as_bytes())?;
+    let all = list.child("configurations")?;
+    ["xbox360", "xboxone", "xboxelite", "generic", "ps4", "ps5", "switch_pro"].iter().find_map(|k| {
+        let path = all.child(&format!("controller_{k}"))?.children.first()?.child("path")?.as_string("");
+        let text = read(&find(actions.parent()?, &path)?)?;
+        Some(if k.starts_with("xbox") || *k == "generic" { text } else { as_xbox(&text, k) })
+    })
+}
+
+/// A layout for the controller `from` as one for an Xbox 360 controller: without what that one does not have.
+fn as_xbox(text: &str, from: &str) -> String {
+    let gone = ["left_trackpad ", "right_trackpad ", "center_trackpad ", "gyro "];
+    text.replace(&format!("\"controller_{from}\""), "\"controller_xbox360\"").lines()
+        // "162" "right_trackpad active": which part of the controller a group is for.
+        .filter(|l| !l.trim().split('"').nth(3).is_some_and(|v| gone.iter().any(|g| v.starts_with(g)))).map(|l| format!("{l}\n")).collect()
 }
 
 fn write(at: &Path, text: &str) -> Res<()> { if let Some(d) = at.parent() { fs::create_dir_all(d)?; } if fs::read(at).ok().as_deref() != Some(text.as_bytes()) { fs::write(at, text)?; } Ok(()) }
@@ -607,6 +633,15 @@ mod tests {
         fs::write(d.join("game/Steam_Input/controller_xbox360.vdf"), "its own").unwrap();
         g.controller = Controller { input: Input::Auto, actions: "steam_input\\actions.vdf".into(), kind: None };
         assert_eq!(go(&g).as_deref(), Some("its own"));
+        // Counter-Strike: Global Offensive: Steam does not say that it has a list of actions, and there is no layout for an Xbox controller in it.
+        let list = d.join("game/csgo/cfg/controller_config");
+        fs::create_dir_all(&list).unwrap();
+        fs::write(list.join("steam_input_manifest.vdf"), "\u{feff}\"In Game Actions\"\r\n{\r\n\"configurations\" { \"controller_ps4\" { \"0\" { \"path\" \"ps4_controller_config.vdf\" } } }\r\n}\r\n").unwrap();
+        fs::write(list.join("PS4_controller_config.vdf"), "\"controller_mappings\"\r\n{\r\n\t\"controller_type\"\t\t\"controller_ps4\"\r\n\t\t\"8\"\t\t\"joystick active\"\r\n\t\t\"162\"\t\t\"right_trackpad active\"\r\n\t\t\"213\"\t\t\"gyro active\"\r\n}\r\n").unwrap();
+        g.controller = Controller { input: Input::Auto, actions: String::new(), kind: None };
+        assert_eq!(go(&g).as_deref(), Some("\"controller_mappings\"\n{\n\t\"controller_type\"\t\t\"controller_xbox360\"\n\t\t\"8\"\t\t\"joystick active\"\n}\n"));
+        fs::remove_dir_all(d.join("game/csgo")).unwrap();
+        g.controller = Controller { input: Input::Auto, actions: "steam_input\\actions.vdf".into(), kind: None };
         // Patapon 1+2 Replay crashes with it: only for who asks for it.
         g.app = 2383200;
         assert_eq!(go(&g), None);

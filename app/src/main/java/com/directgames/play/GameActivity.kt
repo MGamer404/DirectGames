@@ -62,9 +62,9 @@ class GameActivity : PlayScreen() {
         private const val LONG_MS = 240_000L
 
         /** Starts [game], or [program] in the game's Windows folder, or only its [desktop]. */
-        fun open(context: Context, game: GameEntry, program: java.io.File? = null, desktop: Boolean = false, /** How a Steam game starts this time. */ how: String? = null, offline: Boolean = false, battleye: Boolean? = null) =
+        fun open(context: Context, game: GameEntry, program: java.io.File? = null, desktop: Boolean = false, /** How a Steam game starts this time. */ how: String? = null, offline: Boolean = false, battleye: Boolean? = null, /** The server it is to join. */ join: String? = null) =
             if (com.directgames.core.Move.moves(game.id)) android.widget.Toast.makeText(context, com.directgames.core.Words.of("The game is being moved"), android.widget.Toast.LENGTH_LONG).show()
-            else if (game.mac) MacActivity.open(context, game) else context.startActivity(Intent(context, GameActivity::class.java).putExtra("how", how).apply { battleye?.let { putExtra("battleye", it) } }.putExtra("offline", offline).putExtra("game", game.id).putExtra("program", program?.path).putExtra("desktop", desktop))
+            else if (game.mac) MacActivity.open(context, game) else context.startActivity(Intent(context, GameActivity::class.java).putExtra("how", how).apply { battleye?.let { putExtra("battleye", it) } }.putExtra("offline", offline).putExtra("join", join).putExtra("game", game.id).putExtra("program", program?.path).putExtra("desktop", desktop))
     }
 
     var game by mutableStateOf<GameEntry?>(null); private set
@@ -81,8 +81,8 @@ class GameActivity : PlayScreen() {
     override val picks = Picks()
     /** Of the Tasks tab: programs, performance or details. */
     var taskPage by mutableIntStateOf(0)
-    override val lines = List(7) { t -> LineMemory(Settings.menuLine(t)) }
-    override val places = List(7) { ListPlace() }
+    override val lines = List(8) { t -> LineMemory(Settings.menuLine(t)) }
+    override val places = List(8) { ListPlace() }
     var problem by mutableStateOf<String?>(null); private set
     var hudSize by mutableStateOf(Settings.hud); private set
     var limit by mutableStateOf(0); private set
@@ -92,6 +92,7 @@ class GameActivity : PlayScreen() {
 
     private lateinit var view: GameView
     override val gameView: View get() = view
+    override val sounds get() = runner?.sounds
     @Volatile private var engine: String? = null
     private lateinit var buttons: OnScreen
     private var pads: Pads? = null
@@ -116,6 +117,7 @@ class GameActivity : PlayScreen() {
         super.onCreate(state)
         val entry = Library.load().firstOrNull { it.id == intent.getStringExtra("game") }?.let { if (intent.hasExtra("battleye")) it.copy(battleye = intent.getBooleanExtra("battleye", false)) else it }
             ?.let { g -> val how = intent.getStringExtra("how"); if (how == null) g else g.copy(origin = g.origin?.copy(options = g.origin.options + ("start" to how) + ("offline" to if (intent.getBooleanExtra("offline", false)) "on" else "off"))) }
+            ?.let { g -> intent.getStringExtra("join")?.let { s -> runCatching { com.directgames.stores.ServerJoin.with(g, s) }.onFailure { android.util.Log.w("DirectGames", "join", it) }.getOrNull() } ?: g }
         if (entry == null) { finish(); return }
         game = entry
         longStart = !desktop && Fixes.long(Fixes.of(entry)) && runCatching { begun(entry).readText() }.getOrNull() != begunWith(entry)
@@ -297,14 +299,16 @@ class GameActivity : PlayScreen() {
             }
             // The buttons on the screen are there before the game is, too: some games look for a controller only once, at their start.
             ui.post { pads = Pads(this, trace = trace, keys = PadKeys.ToGame { if (inGame) keyboard() }).apply { connect(first = r.asksSteam || buttons.layout.pad && touchButtons()) } }
+            if (intent.hasExtra("join") && intent.getStringExtra("join") != null) thread(name = "join", isDaemon = true) { runCatching { com.directgames.stores.ServerJoin.knock(entry, { runner === r && !ending }, { still || menu || away }) } }
             if (ending) r.stop()
             // Wine's desktop stays open when the game is gone, so the game itself is watched.
-            var quiet = 0
+            val watch = com.directgames.core.StartWatch()
+            var over = false
             var again = false
             // Kept here: the count goes with the game's window.
             var frames = 0L
             var unseen = 0L; var hides = 0
-            while (r.isAlive() && quiet < 5) {
+            while (r.isAlive() && !over) {
                 Thread.sleep(1000)
                 if (still) continue
                 val s = Screen.stats()
@@ -315,8 +319,9 @@ class GameActivity : PlayScreen() {
                 if (hides == 4 && !ending && !desktop && program == null && com.directgames.core.DirectX.hides(entry)) { again = true; break }
                 frames = maxOf(frames, s.frames)
                 val early = System.currentTimeMillis() - began < 8_000
-                quiet = if (early || s.windows || r.gameRuns()) 0 else quiet + 1
+                over = watch.over(s.windows || r.gameRuns(), r.starting(), early)
             }
+            android.util.Log.i("DirectGames", "start: $watch")
             val shown = frames > 0 && !again
             if (shown || ending) ui.post { closing() }
             val why = if (again) "it has hidden its window; once more with another DirectDraw" else refused ?: lacks?.takeIf { missing(r) } ?: r.reason(java.io.File(entry.exe).parentFile)
@@ -441,6 +446,8 @@ class GameActivity : PlayScreen() {
     override var secondOwn: String?
         get() = game?.second
         set(v) = keep { it.copy(second = v) }
+    override fun pads() = pads
+    override val gameName get() = game?.name.orEmpty()
     override fun pad(s: PadState?) { if (inGame || s == null) pads?.screen(s) }
     override fun typeHere() = keyboard()
     override val busy get() = loading || problem != null || editor != null || tuner != null

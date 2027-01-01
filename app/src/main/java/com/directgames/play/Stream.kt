@@ -38,7 +38,7 @@ import kotlin.math.abs
  * From the native player of Even Better Xcloud (The412Banner, GPL-3.0); what is said on the four channels
  * is as in Greenlight's player by unknownskl (MIT).
  */
-class Stream(private val context: Context, private val told: Told) : Pads.Way {
+class Stream(private val context: Context, private val told: Told, /** Its sound can be taken for a television. */ private val heard: Boolean = false) : Pads.Way {
     /** Comes on any thread. */
     interface Told {
         fun size(width: Int, height: Int)
@@ -69,6 +69,7 @@ class Stream(private val context: Context, private val told: Told) : Pads.Way {
             .setNativeLibraryLoader { System.load(library.path); true }.createInitializationOptions())
         // As a game's sound, not as a call's: in stereo, and wherever the phone plays its sound.
         val sound = JavaAudioDeviceModule.builder(context).setUseStereoOutput(true)
+            .setPlaybackSamplesReadyCallback { x -> if (heard) com.directgames.beam.Tap.put(x.data, x.data.size / 2, x.sampleRate, x.channelCount) }
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()).createAudioDeviceModule()
         this.sound = sound
         val factory = PeerConnectionFactory.builder().setAudioDeviceModule(sound).setVideoDecoderFactory(picture)

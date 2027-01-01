@@ -34,12 +34,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.directgames.MainActivity
+import com.directgames.beam.ToTv
+import com.directgames.core.Tvs
 import com.directgames.core.*
 import com.directgames.play.GameActivity
 import com.directgames.stores.Downloads
 import com.directgames.stores.Ea
 import com.directgames.stores.Owned
 import com.directgames.stores.Rockstar
+import com.directgames.stores.ServerList
 import com.directgames.stores.Shelf
 import com.directgames.stores.StoreId
 import com.directgames.stores.Ubisoft
@@ -51,10 +54,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val pages = listOf("Games", "Stores", "Recomps", "Retro", "Saves", "Settings")
-internal const val PAGES = 6
+private val pages = listOf("Games", "Stores", "Recomps", "Retro", "TV", "Saves", "Settings")
+internal const val PAGES = 7
 internal const val RECOMPS = 2
 internal const val RETRO = 3
+internal const val TV = 4
 
 /** What the shelf shows. */
 private const val ALL = "All"
@@ -155,6 +159,9 @@ fun Home(activity: MainActivity) {
     var looks by remember { mutableIntStateOf(0) }
     var layouts by remember { mutableStateOf(false) }
     var back by remember { mutableIntStateOf(0) }
+    // The chosen television knows that this device is there while the app is in front.
+    val tv = remember(Settings.changes) { Tvs.chosen }
+    LaunchedEffect(tv, visits) { if (tv != null) activity.repeatOnLifecycle(Lifecycle.State.RESUMED) { ToTv.look(all = false); try { kotlinx.coroutines.awaitCancellation() } finally { ToTv.rest(all = false) } } }
     var installing by remember { mutableStateOf<Owned?>(null) }
     var loading by remember { mutableStateOf(false) }
     var updating by remember { mutableStateOf(false) }
@@ -186,6 +193,7 @@ fun Home(activity: MainActivity) {
     LaunchedEffect(page) { if (page in XMB_PULL) below = page }
     // The game whose page is open.
     var details by remember { mutableStateOf<String?>(null) }
+    var servers by remember { mutableStateOf<GameEntry?>(null) }
     // A game's page says whether there is a port of it, from what was read before: nobody loads lists he has never asked for.
     LaunchedEffect(details) { if (details != null && Ports.list.isEmpty()) Ports.refresh(offline = true) }
     // Finds the art of games that have none yet, one game after the other.
@@ -298,7 +306,7 @@ fun Home(activity: MainActivity) {
                     when (p) {
                         0 -> key(filter, search, if (filter == StoreId.XBOX.name) kind else "", layout) {
                             val g = Games(list, own, front, wide, clouds, filter == ALL && search.isEmpty(), if (games.isEmpty() && filters.size == 1) "Add your first game" else "No games found", plays,
-                                { shown = it.id }, { files { adding = true } }, { play(it) }, { details = it.id }, { if (it.here) { optionsAt = ""; options = it } })
+                                { shown = it.id }, { files { adding = true } }, { play(it) }, { details = it.id }, { if (it.here) { optionsAt = ""; options = it } }, { g: GameEntry -> servers = g }.takeIf { remember(front?.id, front?.exe) { front?.let(ServerList::has) == true } })
                             GamesPage(g, layout, remember(looks) { Settings.letters(layout) }, activity.turn.intValue, back)
                         }
                         1 -> StoresPage(activity) { s -> if (Xmb.on) store = s else { page = 0; filter(s.name) } }
@@ -306,8 +314,9 @@ fun Home(activity: MainActivity) {
                         FRIENDS -> XmbFriends(activity)
                         RECOMPS -> RecompsPage(portView, ports, { ports = "" }, { searching = true }) { port = it }
                         RETRO -> RetroPage(activity, retro, retros, { retros = "" }, { searching = true }) { files(it) }
-                        4 -> SavesPage(activity, games.filter { it.app == null }, { files(it) }) { reload() }
-                        5 -> SettingsPage(activity) { files(it) }
+                        TV -> TvPage(activity, games) { page = 0 }
+                        5 -> SavesPage(activity, games.filter { it.app == null }, { files(it) }) { reload() }
+                        6 -> SettingsPage(activity) { files(it) }
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -326,13 +335,15 @@ fun Home(activity: MainActivity) {
         val g = mine.firstOrNull { it.id == id } ?: o?.let(Shelf::entry)
         // It has been taken out of the library meanwhile.
         if (g == null) SideEffect { details = null }
-        else DetailsPage(g, o, listOfNotNull(
+        else { val meets = remember(g.id, g.exe) { ServerList.has(g) }; DetailsPage(g, o, listOfNotNull(
             PageButton(g.main) { play(g) }, PageButton("Stream") { stream(g) }.takeIf { g.main != "Stream" && o?.cloud != null },
             PageButton("Install") { install(g) }.takeIf { g.main == "Stream" && o?.installs == true },
-            PageButton(if (g.streamed) "Unpin" else "Pin") { Settings.streams = Settings.streams.let { if (g.streamed) it - g.id else it + (g.id to System.currentTimeMillis()) }; pins++ }.takeIf { !g.here && o?.cloud != null }, PageButton("Options", "X") { optionsAt = ""; options = g }.takeIf { g.here },
+            PageButton("Servers", "Y") { servers = g }.takeIf { meets && !Settings.xmb },
+            PageButton(if (g.streamed) "Unpin" else "Pin") { Settings.streams = Settings.streams.let { if (g.streamed) it - g.id else it + (g.id to System.currentTimeMillis()) }; pins++ }.takeIf { !g.here && o?.cloud != null }, PageButton("Options", "X") { options = g }.takeIf { g.here },
             Ports.of(g).let { all -> PageButton(if (all.size > 1) "Android ports" else "Android port") { if (all.size == 1) port = all[0].id else { ports = g.name; portView.only = all.map { it.id }.toSet(); portView.filter = PortFilter.ALL; details = null; page = RECOMPS } }.takeIf { all.isNotEmpty() } },
-        )) { details = null }
+        )) { details = null } }
     }
+    servers?.let { g -> ServersPage(g, { servers = null }) { s -> servers = null; details = null; GameActivity.open(activity, g, how = "lite", join = s.join) } }
     port?.let { id -> Ports.list.firstOrNull { it.id == id }?.let { p -> PortSheet(activity, p, { files(it) }) { port = null } } }
     PortPlay.Question()
     options?.let { g -> GameOptions(activity, g, { options = null; reload() }, optionsAt) { files(it) } }

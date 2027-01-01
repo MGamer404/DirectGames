@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- The sound of a game on its way to a television; the microphone is never used. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -86,6 +88,12 @@
             android:process=":retro"
             android:screenOrientation="behind"
             android:theme="@style/Game"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" />
+        <activity
+            android:name=".play.GuestActivity"
+            android:exported="false"
+            android:theme="@style/Game"
+            android:screenOrientation="fullUser"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density" />
         <service android:name=".retro.RetroService" android:exported="false" android:process=":retro" />
         <service android:name=".play.MacService" android:exported="false" android:process=":mac" />

@@ -12,9 +12,13 @@ object PadAsk {
 
     /** What would be set for [g]; null: nothing to ask. */
     fun offer(g: GameEntry, info: Details.Info? = runCatching { Details.known(g, null)?.info }.getOrNull()): PadMap? =
-        if (g.exe.isEmpty() || g.mac || g.app != null || "padKeys" in g.controls || g.controls[ASKED] == true || Settings.padKeys.isNotEmpty() || !Settings.askKeys || keyboard()) null
+        if (g.exe.isEmpty() || g.mac || g.app != null || "padKeys" in g.controls || g.controls[ASKED] == true || Settings.padKeys.isNotEmpty() || !Settings.askKeys || keyboard() || speaks(g)) null
         // A store that says nothing about controllers, although it knows the game.
         else PadMap.made(g.exe) ?: PadMap.KEYS.takeIf { certain(g) && info != null && info.controller == null && info.genre != null }
+
+    /** Steam's page does not say it, but the game brings its own list of what controllers do, and gets them through Steam (Counter-Strike: Global Offensive; steam_start.rs). */
+    private fun speaks(g: GameEntry) = g.origin?.store == StoreId.STEAM && g.origin.options["input"] != "off" &&
+        com.directgames.stores.Launch.place(g).listFiles().orEmpty().any { java.io.File(it, "cfg/controller_config/steam_input_manifest.vdf").isFile }
 
     /** Its page is really its own, and Steam's or GOG's: only they tell about controllers. A number found by the name counts only where the names are the same. */
     private fun certain(g: GameEntry) = g.origin?.store == StoreId.STEAM || g.origin?.store == StoreId.GOG ||

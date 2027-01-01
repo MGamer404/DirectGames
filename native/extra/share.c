@@ -2,6 +2,8 @@
 // server follows a link when a program deletes or changes such a file, and the file was gone or
 // changed for every game. With this in the server, only the game's own folder changes: what is
 // deleted is the link, and before anything is written the link becomes a copy.
+// The files our controllers go through are not replaced at all: Microsoft's DirectX installer brings its own, and
+// with those no game sees a controller. What it writes lies beside them, under a name nothing asks for.
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -15,7 +17,7 @@
 #include <unistd.h>
 
 static char *(*resolve)(const char *, char *);
-static char root[PATH_MAX], games[PATH_MAX], plain[PATH_MAX];
+static char root[PATH_MAX], games[PATH_MAX], pads[PATH_MAX], plain[PATH_MAX];
 
 __attribute__((constructor)) static void start(void) {
     resolve = (char *(*)(const char *, char *))dlsym(RTLD_NEXT, "realpath");
@@ -24,6 +26,7 @@ __attribute__((constructor)) static void start(void) {
     if (r && resolve && resolve(r, at) && strlen(at) < PATH_MAX - 8) {
         sprintf(root, "%s/", at);
         sprintf(games, "%s/games/", at);
+        sprintf(pads, "%s/pads/", at);
         snprintf(plain, sizeof(plain), "%s/", r);
     }
     // Nothing the server might start needs it.
@@ -36,6 +39,11 @@ static int shared(const char *name, char *target) {
     if (!root[0] || lstat(name, &st) || !S_ISLNK(st.st_mode) || !resolve(name, target)) return 0;
     if (strncmp(target, root, strlen(root)) || !strncmp(target, games, strlen(games))) return 0;
     return !stat(target, &st) && S_ISREG(st.st_mode);
+}
+
+// Where a program's own file goes instead of the link [name] to one for our controllers; 0: it is none of these.
+static int beside(const char *name, const char *target, char *out) {
+    return !strncmp(target, pads, strlen(pads)) && snprintf(out, PATH_MAX, "%s.theirs", name) < PATH_MAX;
 }
 
 // A link to a shared file that is gone: a new file must not come into being there.
@@ -68,16 +76,27 @@ __attribute__((visibility("default"))) int open(const char *name, int flags, ...
     mode_t mode = 0;
     if (flags & (O_CREAT | O_TMPFILE)) { va_list a; va_start(a, flags); mode = va_arg(a, int); va_end(a); }
     char target[PATH_MAX];
-    if ((flags & O_ACCMODE) != O_RDONLY && shared(name, target) && own(name, target)) return -1;
+    if ((flags & O_ACCMODE) != O_RDONLY && shared(name, target)) {
+        char other[PATH_MAX];
+        if (beside(name, target, other)) return openat(AT_FDCWD, other, flags | O_CREAT, mode ? mode : 0700);
+        if (own(name, target)) return -1;
+    }
     if ((flags & O_CREAT) && stale(name)) unlink(name);
     return openat(AT_FDCWD, name, flags, mode);
+}
+
+__attribute__((visibility("default"))) int rename(const char *from, const char *to) {
+    char target[PATH_MAX], other[PATH_MAX];
+    return renameat(AT_FDCWD, from, AT_FDCWD, shared(to, target) && beside(to, target, other) ? other : to);
 }
 
 // The server asks for a file's real name and later deletes or renames that one: it gets the link's.
 __attribute__((visibility("default"))) char *realpath(const char *name, char *out) {
     char target[PATH_MAX], folder[PATH_MAX];
     const char *last = name ? strrchr(name, '/') : NULL;
-    if (!last || !shared(name, target)) return resolve ? resolve(name, out) : NULL;
+    // Its own place (/proc/self/exe) is a link to a file all games use, too. With that name it did not find its
+    // tables beside itself and ended, and Wine started another one without this guard.
+    if (!last || !strncmp(name, "/proc/", 6) || !shared(name, target)) return resolve ? resolve(name, out) : NULL;
     if (last - name >= PATH_MAX) return resolve(name, out);
     memcpy(folder, name, last - name);
     folder[last - name] = 0;

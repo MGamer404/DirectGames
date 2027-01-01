@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
         if (state == null) wish(intent)
         // Opened once by an installer and now by its icon: Android would lay a second one over the open game.
         if (!isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) { finish(); return }
+        if (state == null) com.directgames.core.Tvs.fresh()
         enableEdgeToEdge()
         turn()
         setContent { AppTheme { Home(this) } }

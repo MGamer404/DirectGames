@@ -102,7 +102,7 @@ fun MacOverlay(a: MacScreen) = AppTheme {
 @Composable
 fun MacMenu(a: MacScreen, modifier: Modifier, beside: Boolean) {
     val game = a.game ?: return
-    val names = listOf("Game", "Frames", "Picture", "HUD", "Controls")
+    val names = listOf("Game", "Frames", "Picture", "HUD", "Controls") + (if (tvThere()) listOf("TV") else emptyList())
     var tab by remember { mutableIntStateOf(Settings.menuTab.coerceIn(names.indices)) }
     // As in GameOverlay.
     var version by remember { mutableIntStateOf(0) }
@@ -111,7 +111,7 @@ fun MacMenu(a: MacScreen, modifier: Modifier, beside: Boolean) {
     if (picking) FilePicker("Lossless.dll", { picking = false }, folder = false, accept = { it.extension.equals("dll", true) }) { f -> picking = false; a.lossless(f) { it?.let { w -> Toast.makeText(a, w, Toast.LENGTH_LONG).show() } } }
     MenuFrame(a, game.name, names, tab, { tab = it; Settings.menuTab = it; a.picks.open = null }, modifier, beside) {
         version.let {
-            when (tab) {
+            if (names[tab] == "TV") TvLines(a) else when (tab) {
                 0 -> {
                     if (a.menu) Line("Resume") { a.close() }
                     Line("Keyboard") { a.keyboard() }
@@ -130,6 +130,7 @@ fun MacMenu(a: MacScreen, modifier: Modifier, beside: Boolean) {
                 3 -> HudLines(a.hudSize, { a.chooseHud(it) }) { a.redrawHud(); version++ }
                 else -> {
                     MacPadPick(Handling.now) { version++ }
+                    PlayerLines(a)
                     ControlLines(Handling.now, a.layout, true, version, { version++ }, { a.redrawButtons() }, { a.editLayout() }) { a.layout(it) }
                 }
             }

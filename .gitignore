@@ -5,3 +5,4 @@ build/
 *.log
 app/src/main/jniLibs/
 app/src/main/assets/
+__pycache__/

@@ -117,7 +117,7 @@ fun DetailsPage(game: GameEntry, owned: Owned?, acts: List<PageButton>, onClose:
         FocusFirst(main, listOf(game.id, acts.first().text))
         BoxWithConstraints(
             Modifier.fillMaxSize().background(Night).onPreviewKeyEvent { e ->
-                val act = if (e.key == Key.ButtonX) acts.firstOrNull { it.sign == "X" } else null
+                val act = when (e.key) { Key.ButtonX -> "X"; Key.ButtonY -> "Y"; else -> null }?.let { s -> acts.firstOrNull { it.sign == s } }
                 val step = shoulder(e)
                 if (large != null) false
                 else if (act != null) { if (e.type == KeyEventType.KeyUp) act.run(); true }
@@ -187,7 +187,7 @@ private fun Art(file: File, version: Long, wide: Boolean, height: Dp) = Box(Modi
 }
 
 @Composable
-private fun Back(modifier: Modifier, onClick: () -> Unit) {
+internal fun Back(modifier: Modifier, onClick: () -> Unit) {
     val name = Words.of("Back")
     val turned = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(modifier.choice(CircleShape, 1.05f, onClick = onClick).background(Night.copy(alpha = 0.45f)).background(Color.White.copy(alpha = 0.14f)).size(46.dp).semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
