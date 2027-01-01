@@ -46,11 +46,13 @@ internal fun ModsSheet(activity: MainActivity, game: GameEntry, onClose: () -> U
     var out by remember { mutableStateOf<Mods.Added?>(null) }
     fun run(title: String?, what: () -> Unit) {
         if (busy != null) return
-        busy = title ?: ""; part = null; stop.set(false)
+        // Switches take no time, so nothing is shown for them, and another one may be used meanwhile.
+        if (title != null) { busy = title; part = null; stop.set(false) }
         scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching(what) }
-            busy = null; part = null; version++
-            r.onFailure { if (!stop.get()) Toast.makeText(activity, Words.of(it.message ?: "That did not work"), Toast.LENGTH_LONG).show() }
+            if (title != null) { busy = null; part = null }
+            version++
+            r.onFailure { if (title == null || !stop.get()) Toast.makeText(activity, Words.of(it.message ?: "That did not work"), Toast.LENGTH_LONG).show() }
         }
     }
     // What is newer at Nexus Mods, asked once.
@@ -78,7 +80,7 @@ internal fun ModsSheet(activity: MainActivity, game: GameEntry, onClose: () -> U
     val shown = open
     val wanted = want
     when {
-        !going.isNullOrEmpty() -> Sheet(going, {}, bottom = { if ((part ?: 1f) < 1f) PillButton("Stop") { stop.set(true) } }) { val p = part; if (p != null && p < 1f) LinearProgressIndicator({ p }, Modifier.fillMaxWidth().padding(16.dp)) else LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
+        going != null -> Sheet(going, {}, bottom = { if ((part ?: 1f) < 1f) PillButton("Stop") { stop.set(true) } }) { val p = part; if (p != null && p < 1f) LinearProgressIndicator({ p }, Modifier.fillMaxWidth().padding(16.dp)) else LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
         picking -> FilePicker("Add a mod", { picking = false }, folder = false, accept = { it.extension.lowercase() in Mods.kinds }) { f -> picking = false; run("Adding the mod") { Mods.add(exe, f) } }
         leaving != null -> Sheet(Words.of("Remove {}?", leaving.name), { out = null }, bottom = {
             PillButton("Keep") { out = null }

@@ -60,7 +60,8 @@ object Mods {
     private fun rename(from: File, to: File) { if (to.exists() || !from.renameTo(to)) throw IOException("That did not work") }
 
     fun turn(s: Switch, on: Boolean) {
-        if (s.on == on) return
+        // As it is now: the page may not have caught up yet.
+        if (s.file.isFile == on) return
         if (on) rename(listOf(OFF, ALL).map { File(s.file.path + it) }.first { it.isFile }, s.file)
         else { val to = File(s.file.path + OFF); if (to.isFile) to.delete(); rename(s.file, to) }
     }
@@ -193,8 +194,12 @@ object Mods {
         }
     }
 
+    /** [a] as it is now; switched on, its folder has another number. */
+    private fun now(exe: File, a: Added): Added? = all(exe).let { l -> l.firstOrNull { it.home == a.home && it.files == a.files } ?: l.firstOrNull { it.name == a.name && it.files == a.files } }
+
     /** Uses an added mod or not. Switched on again it lies over all others. */
-    @Synchronized fun turn(exe: File, a: Added, on: Boolean, together: Boolean = false) {
+    @Synchronized fun turn(exe: File, mod: Added, on: Boolean, together: Boolean = false) {
+        val a = now(exe, mod) ?: return
         if (a.on == on) return
         if (!on) { a.write(state = GOING); take(exe, a, keep = true); read(a.home, exe)!!.write(state = SWITCHED_OFF, together = together); return }
         val home = next(a.home.parentFile!!)
@@ -205,7 +210,8 @@ object Mods {
     }
 
     /** Takes [a] out for good. An interrupted one can be done again. */
-    @Synchronized fun remove(exe: File, a: Added) {
+    @Synchronized fun remove(exe: File, mod: Added) {
+        val a = now(exe, mod) ?: return
         if (a.state != SWITCHED_OFF) take(exe, a, keep = false)
         val store = a.home.parentFile!!
         Wipe.folder(a.home, store)

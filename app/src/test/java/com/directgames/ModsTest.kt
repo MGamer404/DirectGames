@@ -130,6 +130,15 @@ class ModsTest {
         for (a in Mods.added(exe)) Mods.remove(exe, a); assertEquals(before, all()); assertEquals(folders, dirs())
     }
 
+    @Test fun `two taps in a row do what is meant`() {
+        put("a.txt", "own"); put("dinput8.dll", "x"); val before = all()
+        Mods.add(exe, zip("one", "a.txt" to "1")); val a = Mods.added(exe).single(); val s = Mods.loose(exe).single()
+        // The page still holds what it saw first.
+        Mods.turn(s, false); Mods.turn(s, false); assertFalse(File(dir, "dinput8.dll").exists()); Mods.turn(s, true); Mods.turn(s, true); assertEquals("x", File(dir, "dinput8.dll").readText())
+        Mods.turn(exe, a, false); Mods.turn(exe, a, true); Mods.turn(exe, a, true); assertEquals("1", File(dir, "a.txt").readText())
+        Mods.remove(exe, a); Mods.remove(exe, a); assertEquals(before, all())
+    }
+
     @Test fun `each kind of mod finds its folder`() {
         fun where(exe: File, vararg files: String) = Mods.places(files.toList(), exe)?.let { (up, m) -> val b = generateSequence(exe.parentFile) { it.parentFile }.elementAt(up); m.values.map { File(b, it).relativeTo(dir).path } }
         // Cyberpunk: the program lies two folders deep.
