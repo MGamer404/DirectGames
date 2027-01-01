@@ -166,9 +166,9 @@ object Nexus {
             // Newer files of the site have no ending in their name, so the file itself is asked.
             here = File(room, "mod." + (kind(to) ?: throw IOException("This kind of file cannot be used here")))
             if (!to.renameTo(here)) throw IOException("That did not work")
-            // The one before goes only when the new one is here.
-            if (old != null) Mods.remove(exe, old)
             Mods.add(exe, here, mod.name, JSONObject().put("game", g.domain).put("id", g.id).put("mod", mod.id).put("file", pack.id).put("version", pack.version).put("date", pack.date).put("name", pack.name))
+            // The one before goes only when the new one is in its place.
+            if (old != null) Mods.remove(exe, old)
         } finally { to.delete(); here.delete() }
     }
 
