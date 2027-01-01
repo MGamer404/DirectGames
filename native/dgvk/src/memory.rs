@@ -198,6 +198,8 @@ pub unsafe fn choose(d: &Device) -> Option<Way> {
     let kind = (0..32).find(|&i| d.kind(i).contains(good | vk::MemoryPropertyFlags::HOST_CACHED)).or((0..32).find(|&i| d.kind(i).contains(good)))?;
     const SIZE: usize = 1 << 20;
     for way in [Way::Export, Way::Buffer, Way::PlainBuffer] {
+        // Huawei's driver for the Maleoon 920 gives no files of its memory.
+        if way == Way::Export && !d.files { log!("memory by {way:?}: the driver has no files"); continue; }
         let info = vk::MemoryAllocateInfo::default().allocation_size(SIZE as u64).memory_type_index(kind);
         let (memory, buffer) = match make(d, way, &info) { Ok(m) => m, Err(e) => { log!("memory by {way:?}: {e:?}"); continue; } };
         let ours = file(d, memory, buffer.as_ref(), SIZE).and_then(|fd| map_file(&fd, SIZE, None));
