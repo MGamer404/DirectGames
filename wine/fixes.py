@@ -270,3 +270,59 @@ change("dlls/advapi32/cred.c", "*Credentials = NULL;  /* DirectGames */",
     *Count = 0;
     *Credentials = NULL;
 """))
+
+# The layers' win32u.so keeps one more thing in this structure (dlls_win32u_vulkan_c_other_process_readback.patch),
+# and our display part asks it for room by the structure's size: eight bytes too little. They were written past its
+# end when a program draws into the window of another one. The Linux Wine for Easy Anti-Cheat has no such thing.
+if (wine / "android/patches/dlls_win32u_vulkan_c_other_process_readback.patch").is_file():
+    change("include/wine/gdi_driver.h", "readback_hdc",
+           ("    LONG                               offscreen;      /* client window is offscreen */\n};\n",
+            "    LONG                               offscreen;      /* client window is offscreen */\n#ifdef __ANDROID__\n"
+            "    HDC                                readback_hdc;   /* DC holding the frame being presented, read back by win32u */\n#endif\n};\n"))
+
+# What runs a game's 32-bit code is chosen by the app through HODLL (FEX or Box64). Wine itself only knows an entry of
+# the registry. From the layers' dlls_wow64_syscall.c.patch (Hangover), which our own build of this file had lost:
+# the choice of Box64 then did nothing.
+change("dlls/wow64/syscall.c", 'L"HODLL"',
+       ("""/**********************************************************************
+ *           get_cpu_dll_name
+""", """/* The app's choice; the function for it in kernel32 is not there yet. */
+static BOOL chosen_cpu_dll( WCHAR *name, UINT len )
+{
+    UNICODE_STRING var, value;
+
+    RtlInitUnicodeString( &var, L"HODLL" );
+    value.Length = 0;
+    value.MaximumLength = (len - 1) * sizeof(WCHAR);
+    value.Buffer = name;
+    if (RtlQueryEnvironmentVariable_U( NULL, &var, &value ) || !value.Length) return FALSE;
+    name[value.Length / sizeof(WCHAR)] = 0;
+    return TRUE;
+}
+
+
+/**********************************************************************
+ *           get_cpu_dll_name
+"""),
+       ("    HANDLE key;\n    ULONG size;\n\n    switch (current_machine)\n",
+        "    HANDLE key;\n    ULONG size;\n\n    if (chosen_cpu_dll( (WCHAR *)buffer, sizeof(buffer) / sizeof(WCHAR) )) return (WCHAR *)buffer;\n\n    switch (current_machine)\n"))
+
+# FEX keeps pages it has translated code from write-protected, to notice changes. A program that writes into
+# its own code through Windows then failed where the page also held the call it writes with. FEX has a function
+# to be told of such a write (BTCpuNotifyMemoryWrite); newer Wines of DroidDeck call it, and so does this one:
+# the start program of Counter-Strike: Global Offensive says "Kernel open file call failed" without it.
+change("dlls/wow64/syscall.c", "pBTCpuNotifyMemoryWrite",
+       ("void     (WINAPI *pBTCpuNotifyMemoryProtect)( void *, SIZE_T, ULONG, BOOL, NTSTATUS ) = NULL;\n",
+        "void     (WINAPI *pBTCpuNotifyMemoryProtect)( void *, SIZE_T, ULONG, BOOL, NTSTATUS ) = NULL;\n"
+        "void     (WINAPI *pBTCpuNotifyMemoryWrite)( void *, SIZE_T, BOOL, NTSTATUS ) = NULL;\n"),
+       ("    GET_PTR( BTCpuNotifyMemoryProtect );\n", "    GET_PTR( BTCpuNotifyMemoryProtect );\n    GET_PTR( BTCpuNotifyMemoryWrite );\n"))
+change("dlls/wow64/wow64_private.h", "pBTCpuNotifyMemoryWrite",
+       ("extern void     (WINAPI *pBTCpuNotifyMemoryProtect)( void *, SIZE_T, ULONG, BOOL, NTSTATUS );\n",
+        "extern void     (WINAPI *pBTCpuNotifyMemoryProtect)( void *, SIZE_T, ULONG, BOOL, NTSTATUS );\n"
+        "extern void     (WINAPI *pBTCpuNotifyMemoryWrite)( void *, SIZE_T, BOOL, NTSTATUS );\n"))
+change("dlls/wow64/virtual.c", "pBTCpuNotifyMemoryWrite",
+       ("    SIZE_T ret_size;\n    NTSTATUS status;\n\n    status = NtWriteVirtualMemory( process, addr, buffer, size, &ret_size );\n",
+        "    SIZE_T ret_size;\n    NTSTATUS status;\n    BOOL tell = pBTCpuNotifyMemoryWrite && RtlIsCurrentProcess( process );\n\n"
+        "    if (tell) pBTCpuNotifyMemoryWrite( addr, size, FALSE, 0 );\n"
+        "    status = NtWriteVirtualMemory( process, addr, buffer, size, &ret_size );\n"
+        "    if (tell) pBTCpuNotifyMemoryWrite( addr, size, TRUE, status );\n"))

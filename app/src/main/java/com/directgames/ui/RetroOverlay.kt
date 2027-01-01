@@ -68,7 +68,7 @@ fun RetroOverlay(a: RetroScreen) = AppTheme {
 fun RetroMenu(a: RetroScreen, modifier: Modifier, beside: Boolean) {
     val game = a.game
     val entry = a.entry ?: return
-    val names = listOf("Game", "Console", "Controls", "Frames", "Picture", "HUD")
+    val names = listOf("Game", "Console", "Controls", "Frames", "Picture", "HUD") + (if (tvThere()) listOf("TV") else emptyList())
     val tab = a.tab.coerceIn(names.indices)
     // As in GameOverlay.
     var version by remember { mutableIntStateOf(0) }
@@ -80,7 +80,7 @@ fun RetroMenu(a: RetroScreen, modifier: Modifier, beside: Boolean) {
     if (keys) KeysSheet(game.system, a.about, { keys = false }) { ours, theirs -> a.keys(ours, theirs) }
     MenuFrame(a, game.name, names, tab, { a.tab = it; a.picks.open = null }, modifier, beside, 12.dp, { Text(game.system.short, color = Cyan, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge) }) {
         (version + a.saved).let {
-            when (tab) {
+            if (names[tab] == "TV") TvLines(a) else when (tab) {
                 0 -> {
                     if (a.menu) Line("Resume") { a.close() }
                     if (a.saves) {
@@ -106,6 +106,7 @@ fun RetroMenu(a: RetroScreen, modifier: Modifier, beside: Boolean) {
                 }
                 2 -> {
                     RetroPadLines(game.system, a.about, { a.device(it) }, { keys = true }, { n, v -> a.value(n, v); version++ }) { port, id -> a.device(port, id); version++ }
+                    PlayerLines(a)
                     ControlLines(Handling.now, a.layout, true, version, { version++ }, { a.redrawButtons() }, { a.editLayout() }, keys = false) { a.layout(it) }
                 }
                 3 -> {

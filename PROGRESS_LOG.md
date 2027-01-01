@@ -2,6 +2,73 @@
 
 Versions: the owner started the count again on 2026-12-23, 9:09 PM EST. After 0.8.3 comes 0.0.1, then 0.0.2, 0.0.3 and so on, one step each time. Android's version code stays at 23 for all of them until a stable release (owner, 9:10 PM EST); it must never go below 23, or the phone refuses the update.
 
+
+## 2027-01-01 — 0.8.9 (version code 49)
+- Text: docs/releases/0.8.9.md; README and CREDITS brought up to date. Parts: parts-021c8bea.
+- In it since 0.8.8: play on a television, servers that players run, Counter-Strike: Global Offensive, patience with slow phones.
+- Owner, 8:34 AM EST: the TV page stays visible, the app DirectGames-TV is not released yet. The text says it is coming.
+- In it, too: fix/shared-files (controllers lost in all games) and fix/box64-choice (proven on the REDMAGIC 12 Pro: wowbox64.dll is loaded again).
+- On the Odin with this build (eefb951b, run 53147854525): DiRT Showdown and DiRT Rally 2.0 (added today), start and controller; the app unpacked its parts anew. Owner: "both launched fine", "release", 9:06 AM EST.
+- Open: docs/screenshots/servers.jpg shows the star on the right, it stands on the left now; the sound on a television without a question is not tried in a game yet.
+
+## 2027-01-01 — The guard of the shared files never worked; controllers lost in every game (fix/shared-files, in 0.8.9)
+- Seen: DiRT Showdown on the owner's Odin: started, sound, no controller. The app handed the buttons over (controller.txt), the game's log had no line of our XInput: pads/*/xinput1_1 to 1_3.dll were Microsoft's. Date: the minute Microsoft's DirectX installer ran in Counter-Strike: Global Offensive (12:53 AM).
+- Cause: native/extra/share.c is to keep such writes in the game's own folder. With it Wine's server ended at once ("failed to load l_intl.nls"): our realpath took /proc/self/exe for a link to a shared file and gave back a path in /proc, so it did not find its tables. Wine then started a server of its own, without the guard. The same server and guard are in 0.8.8 and before.
+- Fix: names in /proc are left alone. The files for controllers are not replaced even in one game: what an installer writes goes beside them (".theirs"). The app says so in the log when the guarded server ends. Once after this update all parts that came with the app are unpacked anew (components/guarded), for phones where they were overwritten.
+- Proven on the Odin in a copy of a game's Windows, with the app's own environment: copying over, moving over and deleting (cmd) changed a shared file with the old guard; with the new one none of 4174 shared files changed, and the game had its own copy. The installer itself stopped earlier there, as there was no display.
+
+
+## 2027-01-01 — A game's sound goes to the TV without Android's question (merged at the owner's word, 8:26 AM EST; not tried in a game yet)
+- Why: the owner: "can the share screen not have to pop up also?" Android hands out an app's sound only after a question at each start.
+- native/extra/ears.c (libdgears.so) stands in front of AAudio's setDataCallback and copies what a game plays into a ring the app reads, while a television listens: LD_PRELOAD for Wine and for the Linux sound helper, the call table of the Mac engine, linked into the retro player, WebRTC's callback for Xbox streams (beam/Tap.kt). "On the TV" now silences the game, not the whole device.
+- Android's question stays for "The same as this device" (the whole screen) and for the x86-64 Wine (Box64 finds Android's sound by itself).
+- Proven only with test tones on the Odin 3 Portal: 16 bit, float, mono, six channels, 44.1 kHz, two at once; no gaps. Not in a game yet.
+- Mistake: app.yml copies a list of libraries, and the new one was not in it (21105c6e); no game would have started. The build now stops when one is missing, and a game starts without it.
+
+## 2027-01-01 — Patience with slow phones (fix/slow-start, merged at the owner's word, 8:05 AM EST; works for RiverNet)
+- Why: RiverNet (Xiaomi 2410CRP4CG, Snapdragon 7+ Gen 3, 0.8.7), Rocket League from Steam: five starts ended after 8 to 11 s without a picture, and neither Steam nor the game had been started. The app's own timer did it: 8 s after the tap it counted 5 s without a game and ended everything, while the Wine for Linux (Easy Anti-Cheat, translated by FEX) was still coming up. A Galaxy S25 has Steam there after 3 to 4 s. Seen from his log and the code, not reproduced.
+- Owner, 7:27 AM EST: be more patient with slower phones from now on.
+- core/StartWatch.kt: nothing is missed before Windows is up (120 s at most); then the game gets twice as long as Windows took, at least 10 s; a game that was there and is gone ends after 5 s as before. A Wine that has ended is noticed at once, as before. The log says "start: looks .., Windows up at .., game seen ..".
+- Also longer: the wait for the sound helper (2 -> 10 s) and for EA's stand-in (15 -> 45 s); both go on as soon as it is there.
+- Tests: StartWatchTest, seen failing with the old rule (branch tmp/slow-start-red).
+- RiverNet, 7:45 AM EST: it no longer gives up early. New there: Rocket League is then too heavy for the tablet (7.3 GB of memory), which froze; cause open, his log is asked for.
+
+## 2027-01-01 — Counter-Strike: Global Offensive is not asked about buttons as keys (fix/ask-keys-csgo)
+- Why: Steam's page says nothing about controllers, so new users were offered keyboard keys and would have missed the real controller support. User: "just fix it".
+- A Steam game with its own cfg/controller_config/steam_input_manifest.vdf is not asked, unless Steam Input is off for it (core/PadAsk.kt, test).
+
+## 2027-01-01 — Servers that players run (on main; list, Join and a match by the user on the Odin)
+- Why: user: Counter-Strike: Global Offensive has no matchmaking any more and its own list stays empty; "yes build it please", then "a servers button to main library".
+- Steam's own question: `GameServers.MasterServerQuery#1` (format read off steamclient64, build 11157027); guests are refused, the account's sign-in gets the list (native/stores steam/servers.rs). Asks for the game's own number and, for the separate CS:GO, also 730 with the installed version. Times, players and the names of players come from each server itself.
+- Join: most games take `+connect`. CS:GO throws that away before its first picture ("Deferring connect command!") and its menu only hears the console's key: an own file csgo/cfg/directgames_join.cfg lies ready, and the app opens the console and types two letters until the game has noted it. Both files are removed after.
+- Advertisers fill the list: "63 of 64" with 0 to 12 players named, one server 53 times behind stand-ins near the player. Hiding them (7a0c3732) and then counting only named players (89b82117) both took away the servers the user plays on: "stop filtering like you did". So the servers' own numbers count, nothing is hidden but passwords and impossible sizes; switches "Not full" and "Not empty", both off at first.
+- History: servers joined from the list, the last one first (40 a game); they and the starred ones are there even when Steam's list does not have them. Smaller buttons at the top (user wishes).
+- The star stands left of each server and can be reached with a controller (user wish).
+- Builds: 92a5a658 (empty list: asked only for 730), b5fb53d8 (user: list works, in a match "from the server list, feels good"), 7a0c3732 (library button, filter), 89b82117 (named players only: wrong), 45bf53e3 (CI 53140198593 green, on the Odin; user: "good now merge to main", 7:53 AM EST).
+- Not tried: the other games in the table (CS: Source, 1.6, Left 4 Dead 2 ...).
+- Needs SteamLite v17 (live since today 7:15 AM EST).
+
+## 2027-01-01 — Counter-Strike: Global Offensive: controller (fix/csgo, final build proven on the Odin)
+- Why: buttons reached the game, sticks did not. Its last version reads the sticks only from Steam's controller service, with its own list of actions.
+- Two causes. 1) SteamLite's agent never loaded a layout: the client wants a block of 28 bytes of options last and leaves without it (agent fix in Bannerlator fix/steamlite-directx 34f72318, to become SteamLite v17; older agents crash in this game). 2) The game's list names layouts for PlayStation, Steam Deck and Steam Controller only: the PlayStation one is now made into one for an Xbox 360 controller (steam_start.rs listed/as_xbox). No file of the game is changed.
+- Proven: online on a VAC server, left stick walks, right stick looks, right trigger throws.
+- Final build 08be4646 (app run 53100441490, sha 035fac37) with nothing by hand but the agent: online, team chosen with A, left stick, right stick, trigger, also with the game's own default settings; 100-150 fps.
+- Known: `+connect` in the start options is ignored by this version (console: connect IP:PORT); the pointer is not drawn while the stick moves it in menus; pictures of controller buttons are missing in SteamLite's package (controller_base/images/api/light).
+- SteamLite v17 is live. Open: Patapon 1+2 Replay may work with Steam Input now (NO_INPUT).
+
+## 2027-01-01 - Counter-Strike: Global Offensive (Steam 4465480) plays online (branch fix/csgo, device-proven with swapped files)
+- Its start program hooks three functions of Windows before it loads the game, and said "Kernel open file call failed". Two causes, both needed (each taken out again on the Odin): FEX keeps the page write-protected (wow64.dll now tells it, wine/fixes.py), and our 32-bit functions begin with other bytes than those of Windows (pack/starts.py).
+- Touch: the shortest tap is held for 40 ms; the game did not see it.
+- In the Steam helper (Bannerlator fix/steamlite-directx, SteamLite v17): the packed DirectX installer no longer stops with an error box; Steam Input's layout is loaded with all seven values (the seventh was whatever lay on the stack: Steam broke down, 6 of 6 starts).
+- Proven by hand on the Odin: protected start, VAC community server, team, round, about 108 fps. Open: the game's own server browser stays empty.
+## 2026-12-31 — Play on TV (MERGED to main 4093b0ad, not released)
+- **Why:** the user wants games of the device on a television over Wi-Fi, with controllers on either side, a TV page and a tab in the game's menu, and to play along or watch from another device. The television runs the new app DirectGames-TV.
+- **Built (315f44cd):** beam/ (Wire, Sender, Receiver = the same files as in DirectGames-TV; ToTv = search + the running game on a television; Ears = the app's own sound through Android's playback capture; Guest = this device joins), core/Tvs (known televisions and what is wanted of each), ui/TvPage (page, settings, players, tab), play/GuestActivity, Pads by players instead of places, SecondScreen takes a television over the network without asking.
+- **CI:** run 53088793665, all five green. Test build DirectGames-tv-tab-315f44cd.apk.
+- **Device test (Odin 3 Portal to an Android TV box):** DiRT Showdown at 720p for 336 s, 63 ms median from the picture made to the picture shown, 52 pictures a second, network 6 ms; the user: works, stuttered at times. After that: smoothing, an encoder that catches up by itself, players, mirror mode, live picture; of these only the live picture and watching were tried (work).
+- **Open:** DiRT with the smoothing, its sound on the television, mirror mode and the menu from there, players in a game; the texts are translated since the merge (32 languages); release only after these and on the user's word.
+- **Lessons:** UDP `connect` and `send` on the main thread end the app (NetworkOnMainThreadException at the first game start); asking a whole network at once needs a large send buffer, or the last addresses are never asked.
+
 ## 2026-12-31 — 0.8.8 (version code 48)
 - App build 73f759bd, run 53063090757; parts-a479345c as in 0.8.7. Text: docs/releases/0.8.8.md; README brought up to date.
 - In it since 0.8.7: recordings with sound, Patapon without Steam Input, Silksong saves of other stores and Import in one step, even frame generation in slow games, crash reports in Share log.

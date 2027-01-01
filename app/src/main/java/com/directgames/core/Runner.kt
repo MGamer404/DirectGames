@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit
 
 /** Starts a game and cleans up after it. */
 class Runner private constructor(private val process: Process, private val env: Map<String, String>, private val wine: Part, val record: Logs.Run, /** What tells Wine the desktop, see [start]. */ private val desk: String, /** What the game runs with. */ val facts: List<Pair<String, String>>, private val game: String) {
+    /** Where its sound can be taken for a television. */
+    val sounds get() = env["DG_EARS"]?.let(::File)
     private val log get() = record.wine
     /** Easy Anti-Cheat's starter ends when the game runs, and Wine's desktop with it. */
     fun isAlive() = process.isAlive || wine.kind == Kind.LINUX && gameRuns()
@@ -21,6 +23,9 @@ class Runner private constructor(private val process: Process, private val env: 
 
     /** Whether a program that is not one of Wine's own helpers is running. */
     fun gameRuns(without: Set<String> = emptySet()): Boolean = programs().any { it !in helpers && it !in without }
+
+    /** Windows itself is still on its way: what it sets up first is at work, or its desktop is not there yet. */
+    fun starting(): Boolean = programs().let { "wineboot.exe" in it || "explorer.exe" !in it }
 
     /** The game gets its controller from Steam's client. */
     val asksSteam get() = env["WN_STEAM_INPUT"] == "1"
@@ -285,7 +290,8 @@ class Runner private constructor(private val process: Process, private val env: 
             if (wine.kind != Kind.ARM) return
             val b = ProcessBuilder(wine.program("wineserver"))
             b.environment().apply { clear(); putAll(env); put("DG_SHARED", Paths.files.path); put("LD_PRELOAD", File(Paths.libraries, "libdgshare.so").path) }
-            runCatching { b.start().waitFor(5, TimeUnit.SECONDS) }.onFailure { android.util.Log.w("DirectGames", "guard", it) }
+            // Without it the game runs all the same, and that is how nobody saw for a week that it was never there.
+            runCatching { val p = b.start(); if (p.waitFor(5, TimeUnit.SECONDS) && p.exitValue() != 0) android.util.Log.w("DirectGames", "guard: Wine's server ended with ${p.exitValue()}") }.onFailure { android.util.Log.w("DirectGames", "guard", it) }
         }
 
         fun server(env: Map<String, String>, wine: Part, option: String): Process {
@@ -408,6 +414,9 @@ class Runner private constructor(private val process: Process, private val env: 
             val mine = variables(Settings.variables, game.variables) + typed
             env += mine - "WINEDLLOVERRIDES"
             if (wine.kind != Kind.LINUX) env += Net.preload(env)
+            // Its sound for a television. Box64 finds Android's sound by itself, so there it has no hold.
+            if (wine.kind != Kind.X86) env["DG_EARS"] = com.directgames.beam.Tap.place.path
+            if (wine.kind == Kind.ARM) env += com.directgames.beam.Tap.preload(env)
             env["WINEDLLOVERRIDES"] = overrides(env["WINEDLLOVERRIDES"], exe.name, mine["WINEDLLOVERRIDES"])
 
             val record = Logs.begin(
@@ -460,7 +469,7 @@ class Runner private constructor(private val process: Process, private val env: 
                 val p = ProcessBuilder(wine.program("wine") + Ea.sleeper).directory(prefix).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log))
                 p.environment().apply { clear(); putAll(env - "DG_SOCKET") }
                 p.start()
-                val until = System.currentTimeMillis() + 15_000
+                val until = System.currentTimeMillis() + 45_000
                 while (System.currentTimeMillis() < until && names(prefix.path).none { it == "origin.exe" }) Thread.sleep(100)
             }
             val b = ProcessBuilder(command).directory(store?.instead?.firstOrNull()?.takeIf { it.startsWith("C:\\") }?.let { File(prefix, "drive_c/" + it.substring(3).substringBeforeLast('\\').replace('\\', '/')) }?.takeIf { it.isDirectory } ?: (store?.dir ?: exe.parentFile)?.takeIf { it.isDirectory } ?: prefix).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log))

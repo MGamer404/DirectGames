@@ -40,7 +40,7 @@ import java.util.Date
 import java.util.Locale
 
 /** The pages by their number, with what stands for them in the XMB's bar. */
-private val MARKS = listOf("Home" to R.drawable.home, "Stores" to R.drawable.bag, "Recomps" to R.drawable.puzzle, "Retro" to R.drawable.gamepad, "Saves" to R.drawable.floppy, "Settings" to R.drawable.cog)
+private val MARKS = mapOf(0 to ("Home" to R.drawable.home), 2 to ("Recomps" to R.drawable.puzzle), 5 to ("Saves" to R.drawable.floppy), 6 to ("Settings" to R.drawable.cog))
 
 /** The XMB's bar over every page: a small picture for each, the chosen one with its name and a line below; [status] stands at the far end. */
 @Composable
@@ -51,7 +51,7 @@ internal fun XmbTopBar(now: Int, onPick: (Int) -> Unit, status: @Composable RowS
         Row(horizontalArrangement = Arrangement.spacedBy(m.dp(17)), verticalAlignment = Alignment.CenterVertically) {
             XmbKey("L1")
             for (i in XMB_BAR) {
-                val (name, picture) = MARKS[i]
+                val (name, picture) = MARKS.getValue(i)
                 // The pages below Home are part of it.
                 val on = i == now || i == 0 && now in XMB_PULL
                 val ink = Color.White.copy(alpha = if (on) 1f else 0.55f)

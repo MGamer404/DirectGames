@@ -853,6 +853,16 @@ class CoreTest {
         assertEquals("at 100,100; press; by 10,0; lift", d.said())
     }
 
+    @Test fun `the shortest touch still presses long enough for a game to see it`() {
+        val d = Hand(false)
+        d.down(100, 100); d.up(); assertEquals("at 100,100; press", d.said())
+        d.rest(40); assertEquals("lift", d.said())
+        // The next one does not wait for it, and is not let go by it.
+        d.rest(1000); d.down(100, 100); d.up(); d.rest(10); d.down(500, 100)
+        assertEquals("at 100,100; press; lift; at 500,100; press", d.said())
+        d.rest(60); assertEquals("", d.said()); d.up(); assertEquals("lift", d.said()); d.rest(100); assertEquals("", d.said())
+    }
+
     @Test fun `after a long press a second finger drags from anywhere`() {
         val h = Hand(true)
         h.down(100, 100); h.rest(500); h.second(200, 100); h.both(100, 100, 230, 100); h.both(100, 100, 240, 105); h.fewer(); h.up()
@@ -887,7 +897,7 @@ class CoreTest {
         val d = Hand(false)
         d.down(100, 100); d.rest(50); d.up(); d.rest(100); d.down(118, 90); d.move(119, 90); d.rest(40); d.up()
         assertEquals("at 100,100; press; lift; at 100,100; press; lift", d.said())
-        d.rest(1000); d.down(118, 90); d.up()
+        d.rest(1000); d.down(118, 90); d.up(); d.rest(50)
         assertEquals("at 118,90; press; lift", d.said())
     }
 
@@ -908,7 +918,7 @@ class CoreTest {
 
     @Test fun `direct touch holds the button while the finger stays`() {
         val h = Hand(false)
-        h.down(10, 20); h.move(50, 60); h.up()
+        h.down(10, 20); h.move(50, 60); h.up(); h.rest(50)
         assertEquals("at 10,20; press; at 50,60; lift", h.said())
     }
 
@@ -1377,6 +1387,13 @@ class CoreTest {
         assertNull(of("512.676.53", "OpenGL ES 3.2 V@0762.10")); assertNull(of("512.762.24", model = 750)); assertNull(of("512.676.53", samsung = true, model = 830))
     }
 
+    @Test fun `a game gives its sound to our library besides what it loads already`() {
+        val at = java.nio.file.Files.createTempDirectory("lib").toFile()
+        assertEquals("without it the game starts all the same", emptyMap<String, String>(), com.directgames.beam.Tap.preload(mapOf("LD_PRELOAD" to "/a.so")) { at })
+        val ours = File(at, "libdgears.so").apply { writeText("") }
+        assertEquals(ours.path, com.directgames.beam.Tap.preload(emptyMap()) { at }["LD_PRELOAD"])
+        assertEquals("/a.so:${ours.path}", com.directgames.beam.Tap.preload(mapOf("LD_PRELOAD" to "/a.so")) { at }["LD_PRELOAD"])
+    }
     @Test fun `a network with dead IPv6 is noticed and only its games lose it`() {
         val here = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
         val open = java.net.InetSocketAddress("127.0.0.1", here.localPort)
@@ -1969,6 +1986,39 @@ class CoreTest {
     @Test fun `every release since 0_5 says what is new in a few lines`() {
         for (f in File("../docs/releases").listFiles()!!.filter { it.extension == "md" && Updates.newer(it.nameWithoutExtension, "0.4") }) { val l = Updates.highlights(f.readText()); assertTrue(f.name, l.size in 1..6 && l.all { it.length <= 100 }) }
         assertEquals(6, File("../pack/variants").readLines().filter { it.matches(Regex("[A-Za-z-]+ [A-Za-z.]+")) }.size)
+    }
+
+    @Test fun `a game is started on a server`() {
+        val dir = temp.newFolder("csgo"); File(dir, "csgo/cfg").mkdirs()
+        fun g(app: String, arguments: String) = GameEntry("g", "G", File(dir, "csgo.exe").path, arguments = arguments, origin = com.directgames.stores.Origin(com.directgames.stores.StoreId.STEAM, app, options = mapOf("place" to dir.path)))
+        assertEquals("-steam +connect 1.2.3.4:27015", com.directgames.stores.ServerJoin.with(g("240", "-steam -insecure"), "1.2.3.4:27015").arguments)
+        assertEquals("nothing but an address goes to a game", "-steam", com.directgames.stores.ServerJoin.with(g("240", "-steam"), "1.2.3.4:27015; quit").arguments)
+        assertEquals("-steam -console +exec directgames_join", com.directgames.stores.ServerJoin.with(g("4465480", "-steam -insecure -console"), "1.2.3.4:27015").arguments)
+        val said = File(dir, "csgo/cfg/directgames_join.cfg").readText()
+        assertTrue(said, "connect 1.2.3.4:27015\"" in said && "con_logfile \\\"\\\"" in said && said.endsWith("con_logfile \"directgames_join.log\"\n"))
+        val log = File(dir, "csgo/x.log"); assertFalse(com.directgames.stores.ServerJoin.heard(log)); log.writeText("a\nDGJOINED\n"); assertTrue(com.directgames.stores.ServerJoin.heard(log))
+        assertEquals("ELITE | Mirage 1", com.directgames.stores.GameServer.clean("\uD83D\uDD25 ELITE \u2605 | Mirage \uD83D\uDE0E 1 |"))
+        assertEquals("\uD83D\uDD25", com.directgames.stores.GameServer.clean("\uD83D\uDD25"))
+        File(dir, "csgo/maps").mkdirs(); File(dir, "csgo/maps/de_dust2.jpg").writeText("x")
+        assertEquals("de_dust2.jpg", com.directgames.stores.ServerList.picture(dir, "workshop/1/de_dust2_xmas")?.name)
+        assertEquals(null, com.directgames.stores.ServerList.picture(dir, "surf_x"))
+        assertEquals("Dust II", com.directgames.stores.ServerList.mapName("workshop/1/de_dust2"))
+    }
+
+    @Test fun `servers are kept apart by people and room`() {
+        fun s(at: String, players: Int, max: Int, ms: Int, bots: Int = 0) = com.directgames.stores.GameServer(at, at, at, "de_dust2", players, bots, max, ms, true)
+        // Says 63 and names 7 of them: it stays where its own number puts it ("stop filtering").
+        val stand = s("stand", 63, 64, 21); val full = s("full", 32, 32, 60); val bots = s("bots", 8, 64, 38, 8); val far = s("far", 20, 40, 150)
+        val all = listOf(bots, full, far, stand)
+        fun names(l: List<com.directgames.stores.GameServer>) = l.map { it.name }
+        val list = com.directgames.stores.ServerList
+        assertEquals(63, stand.people); assertEquals(8, s("a", 9, 20, 30, 1).people)
+        assertEquals(listOf("stand", "full", "far", "bots"), names(list.order(all)))
+        assertEquals(setOf("stand", "far", "bots"), names(list.order(all, room = true)).toSet())
+        assertEquals(setOf("stand", "far", "full"), names(list.order(all, people = true)).toSet())
+        assertEquals(listOf("stand", "full"), names(list.order(all, com.directgames.stores.ServerFilter.NEAR, people = true)))
+        assertEquals("the last one first", listOf("bots", "far"), names(list.order(all, com.directgames.stores.ServerFilter.HISTORY, people = true, played = mapOf("far" to 1L, "bots" to 2L))))
+        assertEquals("favorites are always there", listOf("full", "bots"), names(list.order(all, com.directgames.stores.ServerFilter.STARRED, setOf("full", "bots"), room = true, people = true)))
     }
 
     @Test fun `the phone's details are shared out in columns`() {

@@ -34,6 +34,18 @@ object Settings {
         changes++
     }
 
+    /** The televisions (core/Tvs.kt), the one that shows the games, and what televisions know this device by. */
+    var tvs: String
+        get() = data.optString("tvs")
+        set(v) = set("tvs", v)
+    var tv: String?
+        get() = data.optString("tv").ifEmpty { null }
+        set(v) = set("tv", v)
+    /** Which player a controller is, where the user has said so; -1 = none. */
+    fun player(key: String): Int? = data.optJSONObject("players")?.takeIf { it.has(key) }?.optInt(key)
+    fun player(key: String, n: Int) = set("players", (data.optJSONObject("players")?.let { JSONObject(it.toString()) } ?: JSONObject()).put(key, n))
+    val device: String get() = data.optString("device").ifEmpty { java.util.UUID.randomUUID().toString().take(8).also { set("device", it) } }
+
     fun part(type: PartType): String? = data.optString("part_${type.name}").ifEmpty { null }
     fun setPart(type: PartType, name: String?) = set("part_${type.name}", name)
 
@@ -293,6 +305,24 @@ object Settings {
     var streams: Map<String, Long>
         get() = data.optJSONObject("streams")?.let { o -> o.keys().asSequence().associateWith { o.optLong(it) } } ?: emptyMap()
         set(v) = set("streams", v.takeIf { it.isNotEmpty() }?.let { JSONObject(it) })
+
+    /** Starred servers: "game|address". */
+    var servers: Set<String>
+        get() = data.optJSONArray("servers").let { a -> if (a == null) emptySet() else (0 until a.length()).map(a::getString).toSet() }
+        set(v) = set("servers", v.takeIf { it.isNotEmpty() }?.let { org.json.JSONArray(it) })
+
+    /** What is known of starred servers and of those that were played on, see stores/GameServers.kt. */
+    var keptServers: org.json.JSONArray
+        get() = data.optJSONArray("keptServers") ?: org.json.JSONArray()
+        set(v) = set("keptServers", v.takeIf { it.length() > 0 })
+
+    /** Full servers, and those without people, are left out of the list; only when the user says so. */
+    var serverRoom: Boolean
+        get() = data.optBoolean("serverRoom", false)
+        set(v) = set("serverRoom", v.takeIf { it })
+    var serverPeople: Boolean
+        get() = data.optBoolean("serverPeople", false)
+        set(v) = set("serverPeople", v.takeIf { it })
 
     /** Where the in-game menu was left: its tab, and the line used last in each tab. */
     var menuTab: Int

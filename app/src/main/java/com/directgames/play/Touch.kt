@@ -28,6 +28,8 @@ class Touch(private val send: (flags: Int, x: Float, y: Float, wheel: Int) -> Un
         const val STILL = 24f
         const val TAP = 250L
         const val LONG = 450L
+        /** A game looks at the button once a picture; shorter than this it can miss it. */
+        const val HOLD = 40L
     }
 
     private var pad = false
@@ -46,7 +48,7 @@ class Touch(private val send: (flags: Int, x: Float, y: Float, wheel: Int) -> Un
 
     private fun to(x: Float, y: Float) = send(Screen.MOVE or Screen.ABSOLUTE, x, y, 0)
     private fun left(on: Boolean) { if (on != button) { button = on; send(if (on) Screen.LEFT_DOWN else Screen.LEFT_UP, 0f, 0f, 0) } }
-    private fun click(down: Int, up: Int) { send(down, 0f, 0f, 0); later(40) { send(up, 0f, 0f, 0) } }
+    private fun click(down: Int, up: Int) { send(down, 0f, 0f, 0); later(HOLD) { send(up, 0f, 0f, 0) } }
 
     /** Whole steps only, the rest is kept for the next event. */
     private fun by(dx: Float, dy: Float) {
@@ -63,6 +65,8 @@ class Touch(private val send: (flags: Int, x: Float, y: Float, wheel: Int) -> Un
         pad = touchpad
         val again = at - tapAt < 300
         val mine = ++touch
+        // Still down from a touch just before.
+        left(false)
         if (!pad) {
             // Two taps of a finger never hit the same point, but only that makes a double click.
             if (again && abs(x - tapX) < 48 && abs(y - tapY) < 48) to(tapX, tapY) else { to(x, y); tapX = x; tapY = y }
@@ -125,7 +129,11 @@ class Touch(private val send: (flags: Int, x: Float, y: Float, wheel: Int) -> Un
         val a = first
         first = null; second = null
         when {
-            button -> { left(false); if (!pad && a != null && a.tapped(at)) tapAt = at else tapAt = -10_000L }
+            button -> {
+                val mine = touch
+                if (!pad && a != null && at - a.at < HOLD) later(HOLD) { if (touch == mine) left(false) } else left(false)
+                if (!pad && a != null && a.tapped(at)) tapAt = at else tapAt = -10_000L
+            }
             !used && !ready && a != null && a.tapped(at) -> { click(Screen.LEFT_DOWN, Screen.LEFT_UP); tapAt = at }
         }
         ready = false; dragging = false

@@ -96,8 +96,8 @@ class StreamActivity : PlayScreen(), Stream.Told {
         }
     }
 
-    override val lines = List(5) { t -> LineMemory(Settings.menuLine(t)) }
-    override val places = List(5) { ListPlace() }
+    override val lines = List(6) { t -> LineMemory(Settings.menuLine(t)) }
+    override val places = List(6) { ListPlace() }
 
     private lateinit var view: Picture
     private lateinit var buttons: OnScreen
@@ -270,7 +270,8 @@ class StreamActivity : PlayScreen(), Stream.Told {
                 store.ask("stream_start", JSONObject().put("app", app).put("title", game.name).put("language", "${l.language}-${l.country}").put("minutes", TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000), "stream")
                 if (ending || now != turn) throw Stopped()
                 ui.post { step = "Connecting…" }
-                s = Stream(applicationContext, this)
+                val told = runCatching { com.directgames.beam.Tap.offer() }.onFailure { android.util.Log.w("DirectGames", "sound for a TV", it) }.isSuccess
+                s = Stream(applicationContext, this, told)
                 stream = s
                 ui.post {
                     attach(s)
@@ -341,7 +342,12 @@ class StreamActivity : PlayScreen(), Stream.Told {
     // ---- the other screen (PlayScreen.kt)
 
     override val gameView: View get() = view
+    override val sounds get() = com.directgames.beam.Tap.place
+    /** What is silent here would be silent there. */
+    override val silences get() = false
     override fun closeMenu() = close()
+    override fun pads() = pads
+    override val gameName get() = if (::game.isInitialized) game.name else ""
     override fun pad(s: PadState?) { if (inGame || s == null) pads?.screen(s) }
     override val busy get() = !playing || problem != null
     override val art get() = game.art.takeIf { it.isFile } ?: game.picture()

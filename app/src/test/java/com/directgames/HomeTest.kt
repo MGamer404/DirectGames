@@ -470,6 +470,87 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         "The phone's own Vulkan driver" to "Name=Adreno (TM) 830|API version=1.3.284|Driver=Qualcomm Technologies Inc. Adreno Vulkan Driver 512.800.72|Driver build=a5cbd7ebd9, I46ff5fc46f, 1740492483|PC textures (BC)=yes|VK_EXT_graphics_pipeline_library=yes|VK_KHR_ray_tracing_pipeline=no",
     ).map { (t, r) -> com.directgames.core.DeviceInfo.Section(t, r.split("|").map { it.substringBefore("=") to it.substringAfter("=") }) }
 
+    @Test fun `the servers of a game are chosen by people, time and map`() {
+        val dir = File(Paths.files, "csgo").apply { File(this, "csgo/maps").mkdirs(); File(this, "csgo.exe").writeText("MZ") }
+        art(File(dir, "csgo/maps/de_dust2.jpg"), 320, 180, 0xFFD9B36C.toInt(), 0xFF6A8CB0.toInt()); art(File(dir, "csgo/maps/de_mirage.jpg"), 320, 180, 0xFFC98B4A.toInt(), 0xFF7EA7D0.toInt())
+        val g = GameEntry("own-steam-4465480", "Counter-Strike: Global Offensive", File(dir, "csgo.exe").path, origin = Origin(StoreId.STEAM, "4465480", options = mapOf("place" to dir.path)))
+        fun s(n: Int, name: String, map: String, players: Int, max: Int, bots: Int = 0, secure: Boolean = true, locked: Boolean = false) = JSONObject().put("at", "1.2.3.$n:27015").put("join", "1.2.3.$n:27015").put("name", name).put("map", map).put("players", players).put("bots", bots).put("max", max).put("ms", 0).put("secure", secure).put("locked", locked)
+        val all = listOf(s(1, "\uD83D\uDD25\uD83D\uDD25 Elite.LeagueCs.Ro \u2605", "de_mirage", 22, 40), s(2, "Optix-9 Deathmatch", "de_dust2", 8, 64, 8), s(3, "ArcaneGame #1 Public", "workshop/125/de_dust2_xmas", 13, 40), s(4, "Invented", "de_mirage", 255, 255), s(5, "With a password", "de_mirage", 5, 10, locked = true), s(6, "BLACKDOLPHIN.NET #3", "surf_kitsune", 13, 40, secure = false), s(7, "Silent", "de_nuke", 9, 20))
+        val times = mapOf(1 to 109, 2 to 38, 3 to 144, 6 to 71)
+        val list = ServerList(g) { what, a -> if (what == "game_servers") { assertEquals(dir.path, a.getString("folder")); JSONObject().put("servers", org.json.JSONArray(all)) } else JSONObject().apply { a.getJSONArray("at").let { l -> (0 until l.length()).map(l::getString) }.forEach { at -> val n = at.substringAfter("1.2.3.").substringBefore(':').toIntOrNull(); times[n]?.let { ms -> put(at, all.first { it.getString("at") == at }.let { o -> JSONObject(o.toString()).put("ms", ms) }) } } } }
+        var joined: GameServer? = null
+        Settings.servers = emptySet(); Settings.serverRoom = false; Settings.serverPeople = false
+        // Played on yesterday, and not in Steam's list today.
+        Settings.keptServers = org.json.JSONArray(); KeptServers.keep(g.id, GameServer("9.9.9.9:27015", "9.9.9.9:27015", "Yesterday's", "de_dust2", 12, 0, 32, 40, true), 1000)
+        scene.onActivity { a -> a.setContent { com.directgames.ui.AppTheme { com.directgames.ui.ServersPage(g, {}, list) { joined = it } } } }
+        rule.waitUntil(10_000) { !list.loading && list.all != null && rule.onAllNodesWithText("109 ms").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        shot("servers")
+        // No passwords, nothing impossible; who does not answer stays as Steam has it. Without the signs that are to draw the eye.
+        rule.onNodeWithText("Elite.LeagueCs.Ro").assertExists(); rule.onNodeWithText("Invented").assertDoesNotExist(); rule.onNodeWithText("With a password").assertDoesNotExist(); rule.onNodeWithText("Silent").assertExists()
+        rule.onNodeWithText("Optix-9 Deathmatch").assertExists()
+        rule.onNodeWithText("Not empty").performScrollTo().performClick(); rule.waitForIdle()
+        assertTrue(Settings.serverPeople)
+        rule.onNodeWithText("Optix-9 Deathmatch").assertDoesNotExist()
+        rule.onNodeWithText("Not empty").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Not full").performScrollTo().performClick(); rule.waitForIdle()
+        assertTrue(Settings.serverRoom)
+        rule.onNodeWithText("Near me").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Optix-9 Deathmatch").assertExists(); rule.onNodeWithText("BLACKDOLPHIN.NET #3").assertExists(); rule.onNodeWithText("Elite.LeagueCs.Ro").assertDoesNotExist()
+        rule.onNodeWithText("Optix-9 Deathmatch").performTouchInput { longClick() }; rule.waitForIdle()
+        assertEquals(setOf("own-steam-4465480|1.2.3.2:27015"), Settings.servers)
+        rule.onNodeWithText("All").performScrollTo().performClick(); rule.waitForIdle()
+        shot("servers-all")
+        rule.onNodeWithText("History").performScrollTo().performClick(); rule.waitForIdle(); shot("servers-history")
+        rule.onNodeWithText("Yesterday's").assertExists(); rule.onNodeWithText("Elite.LeagueCs.Ro").assertDoesNotExist()
+        rule.onNodeWithText("All").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Map").performScrollTo().performClick(); rule.waitForIdle(); shot("servers-maps")
+        rule.onAllNodesWithText("Dust II").onLast().performClick(); rule.waitForIdle()
+        rule.onNodeWithText("ArcaneGame #1 Public").assertDoesNotExist()
+        rule.onNodeWithText("Optix-9 Deathmatch").performClick(); rule.waitForIdle()
+        assertEquals("1.2.3.2:27015", joined?.join)
+        assertEquals(setOf("1.2.3.2:27015", "9.9.9.9:27015"), KeptServers.played(g.id).keys)
+        Settings.servers = emptySet(); Settings.keptServers = org.json.JSONArray()
+    }
+
+    @Test fun `a server's star is left of it for a controller`() {
+        val touch = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        touch.setInTouchMode(false)
+        try {
+            scene.close(); scene = ActivityScenario.launch(MainActivity::class.java); rule.waitForIdle()
+            val g = GameEntry("own-steam-4465480", "Counter-Strike: Global Offensive", File(Paths.files, "csgo/csgo.exe").path, origin = Origin(StoreId.STEAM, "4465480", options = mapOf("place" to File(Paths.files, "csgo").path)))
+            fun s(n: Int, name: String) = JSONObject().put("at", "1.2.3.$n:27015").put("name", name).put("map", "de_dust2").put("players", 30 - n).put("max", 40).put("ms", 40)
+            val list = ServerList(g) { what, _ -> if (what == "game_servers") JSONObject().put("servers", org.json.JSONArray(listOf(s(1, "First"), s(2, "Second"), s(3, "Third")))) else JSONObject() }
+            Settings.servers = emptySet(); Settings.keptServers = org.json.JSONArray(); Settings.serverRoom = false; Settings.serverPeople = false
+            var joined: GameServer? = null
+            scene.onActivity { a -> a.setContent { com.directgames.ui.AppTheme { com.directgames.ui.ServersPage(g, {}, list) { joined = it } } } }
+            fun on(m: SemanticsMatcher) = runCatching { rule.waitUntil(5_000) { rule.onAllNodes(isFocused() and m).fetchSemanticsNodes().isNotEmpty() } }.onFailure { shot("servers-lost"); throw AssertionError("the focus is not there") }
+            on(hasText("First"))
+            press(android.view.KeyEvent.KEYCODE_DPAD_DOWN); on(hasText("Second"))
+            press(android.view.KeyEvent.KEYCODE_DPAD_LEFT); on(hasContentDescription("Favorites")); shot("servers-star")
+            press(android.view.KeyEvent.KEYCODE_DPAD_CENTER); assertEquals(setOf("own-steam-4465480|1.2.3.2:27015"), Settings.servers); assertEquals(null, joined)
+            // From star to star, and back to the server beside it.
+            press(android.view.KeyEvent.KEYCODE_DPAD_DOWN); on(hasContentDescription("Favorites"))
+            press(android.view.KeyEvent.KEYCODE_DPAD_RIGHT); on(hasText("Third"))
+            press(android.view.KeyEvent.KEYCODE_DPAD_CENTER); assertEquals("1.2.3.3:27015", joined?.join)
+        } finally { touch.setInTouchMode(true); Settings.servers = emptySet(); Settings.keptServers = org.json.JSONArray() }
+    }
+
+    @Test fun `servers are remembered for their star or for having been played on`() {
+        Settings.servers = emptySet(); Settings.keptServers = org.json.JSONArray()
+        val kept = KeptServers
+        fun s(n: Int) = GameServer("1.1.1.$n:1", "1.1.1.$n:1", "S$n", "de_dust2", 5, 0, 32, 20, true)
+        kept.keep("g", s(0), 5); kept.keep("other", s(0), 7)
+        for (n in 1..45) kept.keep("g", s(n), 100L + n)
+        assertEquals(40, kept.of("g").size); assertEquals(1, kept.of("other").size)
+        assertFalse("the oldest went", s(0).join in kept.played("g"))
+        Settings.servers = setOf("g|1.1.1.50:1"); kept.keep("g", s(50)); assertEquals(41, kept.of("g").size); assertFalse("starred, not played", "1.1.1.50:1" in kept.played("g"))
+        kept.keep("g", s(50), 900); assertEquals(900L, kept.played("g")["1.1.1.50:1"])
+        kept.keep("g", s(50)); assertEquals("its star does not change when it was played on", 900L, kept.played("g")["1.1.1.50:1"])
+        Settings.servers = emptySet(); kept.keep("g", s(51)); assertFalse(kept.of("g").any { it.first.join == "1.1.1.51:1" })
+        Settings.keptServers = org.json.JSONArray()
+    }
+
     @Test fun `the language and the phone's details`() {
         rule.onAllNodesWithText("Settings").onFirst().performClick(); rule.waitForIdle()
         rule.onNodeWithText("Device").performClick(); rule.waitForIdle(); shot("device")

@@ -97,6 +97,8 @@ internal class Games(
     /** Nothing lies over the page, so a trailer may play. */
     val plays: Boolean,
     val onFront: (GameEntry) -> Unit, val onAdd: () -> Unit, val onPlay: (GameEntry) -> Unit, val onDetails: (GameEntry) -> Unit, val onOptions: (GameEntry) -> Unit,
+    /** Where the chosen game has servers that players run. */
+    val onServers: ((GameEntry) -> Unit)? = null,
 ) {
     val at = all.indexOfFirst { it.id == front?.id }
     fun bright(g: GameEntry) = g.here || g.streamed || g.id in clouds
@@ -478,10 +480,12 @@ private fun Buttons(g: Games, modifier: Modifier = Modifier, upright: Boolean = 
     if (upright) Column(keys, Arrangement.spacedBy(8.dp)) {
         val each = Modifier.fillMaxWidth()
         if (first != null) PillButton(first, each, main = true, focus = focus) { g.onPlay(front) }
+        if (g.onServers != null && !few) PillButton("Servers", each) { g.onServers.invoke(front) }
         if (front.here && !few) PillButton("Options", each, sign = "X") { g.onOptions(front) }
         PillButton("Details", each, main = first == null, sign = "Start".takeIf { !few }, focus = focus.takeIf { first == null }) { g.onDetails(front) }
     } else Row(keys, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (first != null) PillButton(first, main = true, focus = focus) { g.onPlay(front) }
+        if (g.onServers != null) PillButton("Servers", DARK) { g.onServers.invoke(front) }
         if (front.here) PillButton("Options", DARK, sign = "X") { g.onOptions(front) }
         PillButton("Details", if (first == null) Modifier else DARK, main = first == null, sign = "Start", focus = focus.takeIf { first == null }) { g.onDetails(front) }
     }

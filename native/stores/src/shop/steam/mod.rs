@@ -9,6 +9,7 @@ mod library;
 pub(crate) mod links;
 mod login;
 mod places;
+mod servers;
 mod session;
 mod start;
 pub mod social;
@@ -111,6 +112,10 @@ impl Shop for Steam {
             "place" => { places::choose(s, &text(args, "id")); Ok(Value::Null) }
             "place_test" => Ok(places::test(s)),
             "network_test" => Ok(json!(places::network())),
+            // Servers that players run: whether the game has them, Steam's list, and what they say themselves right now.
+            "has_servers" => Ok(json!(servers::has(app(args)?))),
+            "game_servers" => servers::list(s, app(args)?, text(args, "folder").as_ref()),
+            "servers_now" => Ok(servers::now(&super::strings(&args["at"]), std::time::Duration::from_millis(900))),
             "guides" => guides::list(app(args)?),
             "guide" => guides::one(&text(args, "id")),
             "ticket" => self.ticket(app(args)?),

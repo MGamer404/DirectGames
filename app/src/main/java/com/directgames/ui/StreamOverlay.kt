@@ -53,7 +53,7 @@ fun StreamOverlay(a: StreamActivity) = AppTheme {
 /** The menu of a streamed game. */
 @Composable
 fun StreamMenu(a: StreamActivity, modifier: Modifier, beside: Boolean) {
-    val names = listOf("Game", "Frames", "Picture", "HUD", "Controls")
+    val names = listOf("Game", "Frames", "Picture", "HUD", "Controls") + (if (tvThere()) listOf("TV") else emptyList())
     var tab by remember { mutableIntStateOf(Settings.menuTab.coerceIn(names.indices)) }
     // As in GameOverlay.
     var version by remember { mutableIntStateOf(0) }
@@ -61,7 +61,7 @@ fun StreamMenu(a: StreamActivity, modifier: Modifier, beside: Boolean) {
     if (picking) LosslessPicker({ picking = false }) { f -> picking = false; a.lossless(f) { it?.let { w -> Toast.makeText(a, w, Toast.LENGTH_LONG).show() } } }
     MenuFrame(a, a.game.name, names, tab, { tab = it; Settings.menuTab = it; a.picks.open = null }, modifier, beside) {
         version.let {
-            when (tab) {
+            if (names[tab] == "TV") TvLines(a) else when (tab) {
                 0 -> {
                     if (a.menu) Line("Resume") { a.close() }
                     Line("Xbox button") { a.guide() }

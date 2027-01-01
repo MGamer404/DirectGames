@@ -30,13 +30,15 @@ object Components {
     private const val INFO = "part.json"
 
     private val installed get() = File(Paths.components, "base.json")
+    /** They were unpacked by a version whose guard works. */
+    private val guarded get() = File(Paths.components, "guarded")
     private fun bundled(context: Context) = context.assets.open("base/base.json").use { it.reader().readText() }
 
     /** For the page tests, which have no parts. */
     internal var pretend = false
 
     /** Whether the parts that came with this version of the app are in place. */
-    fun ready(context: Context): Boolean = pretend || runCatching { installed.readText() == bundled(context) }.getOrDefault(false)
+    fun ready(context: Context): Boolean = pretend || runCatching { guarded.isFile && installed.readText() == bundled(context) }.getOrDefault(false)
     fun isUpdate() = installed.isFile || File(Paths.components, "ready").exists()
 
     fun list(): List<Part> = PartType.entries.flatMap { list(it) }
@@ -100,7 +102,8 @@ object Components {
         fun parse(t: String) = JSONArray(t).let { m -> (0 until m.length()).map { m.getJSONObject(it) } }
         // After an update only the parts that changed are unpacked again. A new name is a new folder too.
         fun key(e: JSONObject) = e.getString("sha256") + e.optString("name") + e.optString("dir")
-        val old = runCatching { parse(installed.readText()).associate { it.getString("file") to key(it) } }.getOrDefault(emptyMap())
+        // Up to 0.8.8 an installer of Microsoft's could write over them for every game (native/extra/share.c): once all anew.
+        val old = if (!guarded.isFile) emptyMap() else runCatching { parse(installed.readText()).associate { it.getString("file") to key(it) } }.getOrDefault(emptyMap())
         val all = parse(text)
         val entries = all.filter { old[it.getString("file")] != key(it) || !target(it).isDirectory }
         val total = entries.sumOf { it.getLong("bytes") }.coerceAtLeast(1)
@@ -125,6 +128,7 @@ object Components {
         }
         Box64.file.setExecutable(true, true)
         Recommended.forget()
+        guarded.writeText("")
         installed.writeText(text)
     }
 

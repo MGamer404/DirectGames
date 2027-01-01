@@ -35,6 +35,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.directgames.R
+import com.directgames.beam.Sender
 import com.directgames.core.Settings
 import com.directgames.ui.Floor
 import com.directgames.ui.LocalFloor
@@ -144,9 +145,11 @@ class SecondScreen(private val a: ComponentActivity, private val home: FrameLayo
         if (away || closed) return
         val own = a.display?.displayId ?: Display.DEFAULT_DISPLAY
         val all = displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).filter { it.isValid && it.displayId != own }
-        there = all.isNotEmpty()
+        // A television over the network is only there because the user asked for it.
+        val air = all.indexOfFirst { it.name == Sender.NAME }
+        there = all.any { it.name != Sender.NAME }
         val kinds = all.map(::kindOf)
-        val at = pick(mode(), kinds)
+        val at = air.takeIf { it >= 0 } ?: pick(mode(), kinds)
         val want = at?.let { all[it] }
         if (want?.displayId == other?.display?.displayId) return
         leave()
@@ -159,7 +162,7 @@ class SecondScreen(private val a: ComponentActivity, private val home: FrameLayo
         if (runCatching { w.show() }.onFailure { android.util.Log.w("DirectGames", "second screen", it) }.isFailure) return
         other = w
         kind = k
-        swapped = side.swapped(k == Kind.BUILT_IN)
+        swapped = d.name == Sender.NAME || side.swapped(k == Kind.BUILT_IN)
         // Android takes the window away with its screen.
         w.setOnDismissListener { if (other === w) { leave(); soon() } }
         android.util.Log.i("DirectGames", "second screen: ${d.name}, $k, ${d.mode.physicalWidth}x${d.mode.physicalHeight}, swapped $swapped")
@@ -199,7 +202,7 @@ class SecondScreen(private val a: ComponentActivity, private val home: FrameLayo
     fun swap() {
         if (other == null) return
         swapped = !swapped
-        side.swapped(kind == Kind.BUILT_IN, swapped)
+        if (other?.display?.name != Sender.NAME) side.swapped(kind == Kind.BUILT_IN, swapped)
         floor.pieces.clear()
         fill()
         moved()
