@@ -104,6 +104,7 @@ fun StoresPage(activity: MainActivity, onGames: (StoreId) -> Unit) {
     var open by remember { mutableStateOf<StoreId?>(null) }
     var friends by remember { mutableStateOf<StoreId?>(null) }
     var connection by remember { mutableStateOf(false) }
+    var nexus by remember { mutableStateOf(false) }
     Page {
         for (s in StoreId.entries) {
             val account = Shelf.accounts[s]
@@ -122,7 +123,9 @@ fun StoresPage(activity: MainActivity, onGames: (StoreId) -> Unit) {
                 if (s == StoreId.STEAM && account != null) Cog { connection = true }
             }
         }
+        NexusRow { nexus = true }
     }
+    if (nexus) NexusAccount(activity) { nexus = false }
     friends?.let { FriendsSheet(it) { friends = null } }
     if (connection) ConnectionSheet { connection = false }
     signing?.let { s -> SignInSheet(activity, s, { signing = null }) { signing = null; scope.launch(Dispatchers.IO) { Shelf.signedIn(s) } } }
@@ -186,12 +189,16 @@ private fun WebView.browser(agent: String?) {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun StorePage(url: String, agent: String?, reads: Boolean, script: String, modifier: Modifier, onBusy: (Boolean) -> Unit, onPage: (String, String?) -> Unit) = AndroidView({ context ->
+internal fun StorePage(url: String, agent: String?, reads: Boolean, script: String, modifier: Modifier, onBusy: (Boolean) -> Unit, /** A browser of its own that remembers who is signed in; others forget. */ own: String? = null, /** How many seconds a page is read for. */ times: Int = 8, onPage: (String, String?) -> Unit) = AndroidView({ context ->
     val all = FrameLayout(context)
+    val apart = own?.takeIf { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
     // Whoever was signed in here before is forgotten.
-    CookieManager.getInstance().removeAllCookies(null)
-    android.webkit.WebStorage.getInstance().deleteAllData()
+    if (own == null) {
+        CookieManager.getInstance().removeAllCookies(null)
+        android.webkit.WebStorage.getInstance().deleteAllData()
+    }
     fun page(): WebView = WebView(context).apply {
+        if (apart != null) { androidx.webkit.ProfileStore.getInstance().getOrCreateProfile(apart); WebViewCompat.setProfile(this, apart) }
         browser(agent)
         // "Sign in with Google" and the like open a window of their own, which lies on top here.
         settings.setSupportMultipleWindows(true); settings.javaScriptCanOpenWindowsAutomatically = true
@@ -214,7 +221,7 @@ private fun StorePage(url: String, agent: String?, reads: Boolean, script: Strin
                 onBusy(false)
                 // A page may still be at work when it says that it is done.
                 fun read(left: Int) { if (v.url == u) v.evaluateJavascript(script) { t -> onPage(u, runCatching { org.json.JSONTokener(t).nextValue() as String }.getOrNull()); if (left > 0) v.postDelayed({ if (v.isAttachedToWindow) read(left - 1) }, 1000) } }
-                if (reads) read(8)
+                if (reads) read(times)
             }
         }
     }

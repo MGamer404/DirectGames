@@ -97,16 +97,59 @@ class ModsTest {
 
     @Test fun `what was interrupted is taken back`() {
         put("a.txt", "own"); put("b.txt", "own"); val before = all()
-        Mods.add(exe, zip("m", "a.txt" to "1", "b.txt" to "2", "c/n.txt" to "3"))
-        val home = File(dir, Mods.FOLDER + "/1"); val note = File(home, "mod.json")
-        // The app was ended after the first file.
-        note.writeText(note.readText().replace("\"done\":true", "\"done\":false"))
-        File(home, "new").mkdirs(); File(dir, "b.txt").renameTo(File(home, "new/b.txt")); File(home, "kept/b.txt").renameTo(File(dir, "b.txt")); File(home, "new/c").mkdirs(); File(dir, "c/n.txt").renameTo(File(home, "new/c/n.txt"))
+        fun note(from: String, to: String) { val n = File(dir, Mods.FOLDER).listFiles()!!.single().let { File(it, "mod.json") }; n.writeText(n.readText().replace("\"state\":\"$from\"", "\"state\":\"$to\"")) }
+        fun home() = File(dir, Mods.FOLDER).listFiles()!!.single()
+        // One file is in its place, for the next the game's own has just been put aside, the third has not been touched.
+        fun half() {
+            File(dir, "b.txt").renameTo(File(home(), "files/b.txt").apply { parentFile!!.mkdirs() }); File(home(), "files/c").mkdirs(); File(dir, "c/n.txt").renameTo(File(home(), "files/c/n.txt"))
+        }
+        Mods.add(exe, zip("m", "a.txt" to "1", "b.txt" to "2", "c/n.txt" to "3")); half(); note("on", "new")
         assertEquals(emptyList<Mods.Added>(), Mods.added(exe)); assertEquals(before, all())
+        // The same between off and on: then it is off.
+        Mods.add(exe, zip("m2", "a.txt" to "1", "b.txt" to "2", "c/n.txt" to "3")); half(); note("on", "going")
+        val a = Mods.added(exe).single(); assertFalse(a.on); assertEquals("own", File(dir, "a.txt").readText()); assertEquals("own", File(dir, "b.txt").readText()); assertFalse(File(dir, "c").exists())
+        Mods.turn(exe, a, true); assertEquals("2", File(dir, "b.txt").readText()); assertEquals("3", File(dir, "c/n.txt").readText())
         // While being removed: the file that is back already stays.
-        Mods.add(exe, zip("m2", "a.txt" to "1", "b.txt" to "2"))
-        File(dir, "a.txt").delete(); File(dir, Mods.FOLDER + "/1/kept/a.txt").renameTo(File(dir, "a.txt"))
+        File(dir, "a.txt").delete(); File(home(), "kept/a.txt").renameTo(File(dir, "a.txt"))
         Mods.remove(exe, Mods.added(exe).single()); assertEquals(before, all())
+    }
+
+    @Test fun `an added mod can be switched off and on`() {
+        put("a.txt", "own"); val before = all(); val folders = dirs()
+        Mods.add(exe, zip("one", "a.txt" to "1", "scripts/one.asi" to "1")); Mods.add(exe, zip("two", "a.txt" to "2", "scripts/two.asi" to "2"))
+        fun of(n: String) = Mods.added(exe).first { it.name == n }
+        fun game() = all().filterKeys { !it.startsWith(Mods.FOLDER) }
+        assertEquals(emptyList<String>(), Mods.loose(exe).map { it.name }); assertEquals(2, Mods.count(exe))
+        Mods.turn(exe, of("one"), false); assertEquals("2", File(dir, "a.txt").readText()); assertFalse(File(dir, "scripts/one.asi").exists())
+        Mods.turn(exe, of("two"), false); assertEquals(before, game()); assertFalse(File(dir, "scripts").exists()); assertFalse(Mods.used(exe))
+        // The one that comes back last lies on top.
+        Mods.turn(exe, of("two"), true); Mods.turn(exe, of("one"), true); assertEquals("1", File(dir, "a.txt").readText())
+        Mods.turn(exe, of("one"), false); assertEquals("2", File(dir, "a.txt").readText())
+        // All at once: what was off stays off.
+        Mods.turnAll(exe, false); assertEquals(before, game()); Mods.turnAll(exe, true); assertEquals("2", File(dir, "a.txt").readText()); assertFalse(of("one").on)
+        for (a in Mods.added(exe)) Mods.remove(exe, a); assertEquals(before, all()); assertEquals(folders, dirs())
+    }
+
+    @Test fun `each kind of mod finds its folder`() {
+        fun where(exe: File, vararg files: String) = Mods.places(files.toList(), exe)?.let { (up, m) -> val b = generateSequence(exe.parentFile) { it.parentFile }.elementAt(up); m.values.map { File(b, it).relativeTo(dir).path } }
+        // Cyberpunk: the program lies two folders deep.
+        put("archive/pc/content/a.archive", "x"); val cyber = put("bin/x64/Cyberpunk2077.exe", "x")
+        assertEquals(listOf("archive/pc/mod/x.archive"), where(cyber, "archive/pc/mod/x.archive"))
+        assertEquals(listOf("bin/x64/version.dll", "bin/x64/plugins/cet.asi"), where(cyber, "bin/x64/version.dll", "bin/x64/plugins/cet.asi"))
+        assertEquals(listOf("r6/scripts/a.reds"), where(cyber, "Some Mod 1.2/r6/scripts/a.reds", "Some Mod 1.2/README.md"))
+        assertEquals(listOf("bin/x64/global.ini"), where(cyber, "global.ini"))
+        // Unreal's packages, from the small program and from the real one.
+        put("Deep/Content/Paks/Deep.pak", "x"); put("Engine/x", "x"); val real = put("Deep/Binaries/Win64/Deep-Win64-Shipping.exe", "x")
+        assertEquals(listOf("Deep/Content/Paks/~mods/m_P.pak"), where(exe, "My Mod/m_P.pak")); assertEquals(listOf("Deep/Content/Paks/~mods/m_P.pak"), where(real, "m_P.pak"))
+        // Skyrim: into Data, unless it says so itself.
+        put("sky/Data/Skyrim.esm", "x"); val sky = put("sky/SkyrimSE.exe", "x")
+        assertEquals(listOf("sky/Data/Nice.esp", "sky/Data/textures/a.dds"), where(sky, "Nice.esp", "textures/a.dds")); assertEquals(listOf("sky/Data/Nice.esp"), where(sky, "Data/Nice.esp"))
+        // BepInEx.
+        put("unity/BepInEx/core/c.dll", "x"); val unity = put("unity/u.exe", "x")
+        assertEquals(listOf("unity/BepInEx/plugins/Fun.dll"), where(unity, "Fun.dll")); assertEquals(listOf("unity/BepInEx/plugins/Fun/Fun.dll"), where(unity, "plugins/Fun/Fun.dll")); assertEquals(listOf("unity/winhttp.dll", "unity/BepInEx/a.cfg"), where(unity, "winhttp.dll", "BepInEx/a.cfg"))
+        assertNull(where(exe)); assertNull(where(exe, "__MACOSX/a"))
+        // One with an installer of its own is refused.
+        assertThrows(IOException::class.java) { Mods.add(exe, zip("f", "fomod/ModuleConfig.xml" to "<x/>", "a.txt" to "1")) }; assertEquals(emptyList<Mods.Added>(), Mods.added(exe))
     }
 
     @Test fun `bad files change nothing`() {

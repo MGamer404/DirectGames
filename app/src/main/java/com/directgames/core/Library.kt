@@ -79,6 +79,8 @@ data class GameEntry(
     val deck: String? = null,
     /** Whether it uses the other screen (play/SecondScreen.kt); null = as in the app. */
     val second: String? = null,
+    /** Which game it is at Nexus Mods (core/Nexus.kt), where the user has said so. */
+    val nexus: String? = null,
 ) {
     val folder get() = File(Paths.games, id)
     val cover get() = File(Paths.covers, "$id.jpg")
@@ -179,7 +181,7 @@ object Library {
             battleye = if (o.has("battleye")) o.getBoolean("battleye") else null,
             account = o.optBoolean("account"),
             mali = o.optJSONObject("mali")?.let { p -> Mali.entries.filter { p.has(it.name) }.associateWith { p.optString(it.name) } } ?: emptyMap(),
-            mac = o.optBoolean("mac"),
+            mac = o.optBoolean("mac"), nexus = o.optString("nexus").ifEmpty { null },
             card = listOfNotNull(o.takeIf { it.has("card") }?.optString("card"), o.optJSONObject("mali")?.takeIf { it.has("CARD") }?.optString("CARD")).firstOrNull(),
         )
     }
@@ -211,7 +213,7 @@ object Library {
                 .apply { if (g.vsync != 0) put("vsync", g.vsync); if (g.shape != 0) put("shape", g.shape); if (g.graph) put("graph", true); g.layout?.let { put("layout", it) }; g.turn?.let { put("turn", it) }; g.layoutUp?.let { put("layoutUp", it) }; g.deck?.let { put("deck", it) }; g.second?.let { put("second", it) }; g.hudPlace?.let { (x, y) -> put("hudX", x.toDouble()); put("hudY", y.toDouble()) } }
                 .apply { if (g.look != Look()) put("look", g.look.toJson()); g.lookDriver?.let { put("lookDriver", it) }; if (g.hz != 0) put("hz", g.hz); g.plainLimit?.let { put("plainLimit", it) }; g.app?.let { put("app", it) }; g.origin?.let { put("origin", it.toJson()) } }
                 .apply { if (g.presets.isNotEmpty()) put("presets", JSONObject().apply { g.presets.forEach { (e, id) -> put(e.name, id) } }); g.boxed?.let { put("boxed", it) }; if (g.controls.isNotEmpty()) put("controls", JSONObject(g.controls)); if (g.directX.isNotEmpty()) put("directX", JSONObject().apply { g.directX.forEach { (d, v) -> put(d.name, v) } }); if (g.mali.isNotEmpty()) put("mali", JSONObject().apply { g.mali.forEach { (m, v) -> put(m.name, v) } }) }
-                .apply { g.cores?.let { put("cores", it) }; g.coresSeen?.let { put("coresSeen", it) }; g.card?.let { put("card", it) }; g.battleye?.let { put("battleye", it) }; if (g.mac) put("mac", true); if (g.account) put("account", true) }
+                .apply { g.cores?.let { put("cores", it) }; g.coresSeen?.let { put("coresSeen", it) }; g.card?.let { put("card", it) }; g.battleye?.let { put("battleye", it) }; if (g.mac) put("mac", true); g.nexus?.let { put("nexus", it) }; if (g.account) put("account", true) }
                 .put("artDate", g.artDate).put("ownArt", g.ownArt.joinToString(" ") { it.name })
                 .put("parts", JSONObject().apply { g.parts.forEach { (t, n) -> put(t.name, n) } })
 

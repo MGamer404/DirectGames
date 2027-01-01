@@ -3,6 +3,12 @@
 Versions: the owner started the count again on 2026-12-23, 9:09 PM EST. After 0.8.3 comes 0.0.1, then 0.0.2, 0.0.3 and so on, one step each time. Android's version code stays at 23 for all of them until a stable release (owner, 9:10 PM EST); it must never go below 23, or the phone refuses the update.
 
 
+## 2027-01-01 — Nexus Mods (feat/nexus, off main with feat/mods in it; not on main)
+- Owner, 6:07 and 6:09 PM: a tab under Mods for Nexus: sign in, find, load, use and remove mods; "build it on a new branch off main. put the login under stores". He has a free account.
+- Our own client on Nexus Mods' public data (core/Nexus.kt), nothing of Vortex in it. Looking around needs no account; loading needs the user's key (Stores > Nexus Mods). Members who do not pay press the site's own button in a page of ours, which hands over an nxm link.
+- The browser for it has a profile of its own, because the stores' sign-ins clear all cookies.
+- Added mods can be switched off and on (their files move into .directgames-mods/N/files); .7z and .rar (native/stores/src/packs.rs; rar-reader, BSD-2-Clause); Mods.places finds the folder for many kinds of mods (Unreal paks, Skyrim's Data, BepInEx, programs in bin/x64). FOMOD installers are refused.
+- BEFORE A RELEASE: the app must be registered with Nexus Mods (support@nexusmods.com, with a test build); a personal key is only for testing.
 ## 2027-01-01 — Mods in a game's options, and a search without a result says so (feat/mods, not on main)
 - Why: a user asked for switches like Bannerlator's "Prefer game-folder DLLs" (Need for Speed Carbon, dinput8.dll); so far mod loaders beside a game were used by themselves, and nothing showed it. And the owner took a forgotten search ("need for speed") for lost games.
 - Options > Game > Mods: every mod library and .asi with a switch, one for all, "Add" for a .zip, .dll or .asi; what was added can be removed, and the files it replaced come back (core/Mods.kt, ui/ModPages.kt). Off = the file gets another name, so it holds for every Wine; also new: DirectX wrappers (d3d9, dxgi ...), .asi files, and the deeper folder of Unreal games.

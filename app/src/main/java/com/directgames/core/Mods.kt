@@ -65,12 +65,25 @@ object Mods {
         else { val to = File(s.file.path + OFF); if (to.isFile) to.delete(); rename(s.file, to) }
     }
 
+    /** Whether any mod is used. */
+    fun used(exe: File): Boolean = switches(exe).any { it.on } || all(exe).any { it.on }
+
+    /** Those that came without us; what belongs to a mod that was added is switched with it. */
+    fun loose(exe: File): List<Switch> { val ours = all(exe).filter { it.on }.flatMap { a -> a.files.map { a.file(it).path.lowercase() } }.toSet(); return switches(exe).filter { it.file.path.lowercase() !in ours } }
+
+    fun count(exe: File) = loose(exe).size + all(exe).size
+
     /** All at once. Those that were off before stay off when the others come back. */
-    fun turnAll(exe: File, on: Boolean) {
-        val all = switches(exe)
-        if (!on) { for (s in all.filter { it.on }) { val to = File(s.file.path + ALL); if (to.isFile) to.delete(); rename(s.file, to) }; return }
-        val back = all.filter { !it.on && File(it.file.path + ALL).isFile }
-        for (s in back.ifEmpty { all.filter { !it.on } }) turn(s, true)
+    @Synchronized fun turnAll(exe: File, on: Boolean) {
+        if (!on) {
+            for (a in added(exe).filter { it.on }) turn(exe, a, false, together = true)
+            for (s in switches(exe).filter { it.on }) { val to = File(s.file.path + ALL); if (to.isFile) to.delete(); rename(s.file, to) }
+            return
+        }
+        val mods = added(exe).filter { !it.on }.reversed(); val files = switches(exe).filter { !it.on }
+        val some = mods.any { it.together } || files.any { File(it.file.path + ALL).isFile }
+        for (s in files.filter { !some || File(it.file.path + ALL).isFile }) turn(s, true)
+        for (a in mods.filter { !some || it.together }) turn(exe, a, true)
     }
 
     /** For the log. */
@@ -80,81 +93,157 @@ object Mods {
 
     // ---- brought in
 
-    /** Something that was added. [files] lie under [base], [had] are those the game had before; [dirs] are folders it made. */
-    class Added(val name: String, internal val home: File, internal val up: Int, internal val base: File, val files: List<String>, val had: Set<String>, internal val dirs: List<String>, internal val done: Boolean) {
+    /**
+     * Something that was added. [files] lie under [base], [had] are those the game had before; [dirs] are folders it made.
+     * In [home]: "kept" has the game's own files it took the place of, "files" its own while it is off or on its way.
+     */
+    class Added internal constructor(val name: String, internal val home: File, internal val up: Int, internal val base: File, val files: List<String>, val had: Set<String>, internal val dirs: List<String>, internal val state: String,
+                /** Switched off together with the others. */ internal val together: Boolean, /** Where at Nexus Mods it comes from: game, mod, file, version, date. */ val nexus: JSONObject?) {
+        val on get() = state == ON
         internal val kept get() = File(home, "kept")
+        internal val own get() = File(home, "files")
+        internal val number get() = home.name.toInt()
         internal fun file(path: String) = File(base, path)
-        internal fun write(had: Set<String> = this.had, dirs: List<String> = this.dirs, done: Boolean = this.done) {
-            val to = File(home, "mod.json"); val new = File(home, "mod.json.new")
-            new.writeText(JSONObject().put("name", name).put("up", up).put("files", JSONArray(files)).put("had", JSONArray(had)).put("dirs", JSONArray(dirs)).put("done", done).toString())
+        internal fun write(had: Set<String> = this.had, dirs: List<String> = this.dirs, state: String = this.state, together: Boolean = this.together) {
+            val to = File(home, NOTE); val new = File(home, "$NOTE.new")
+            new.writeText(JSONObject().put("name", name).put("up", up).put("files", JSONArray(files)).put("had", JSONArray(had)).put("dirs", JSONArray(dirs)).put("state", state).apply { if (together) put("together", true); nexus?.let { put("nexus", it) } }.toString())
             if (!new.renameTo(to)) throw IOException("That did not work")
         }
     }
+    private const val NOTE = "mod.json"
+    private const val ON = "on"
+    private const val SWITCHED_OFF = "off"
+    /** On its way into the game for the first time; and between on and off. */
+    private const val NEW = "new"
+    private const val GOING = "going"
 
     private fun above(exe: File, up: Int): File { var d = exe.parentFile!!; repeat(up) { d = d.parentFile!! }; return d }
 
     private fun read(home: File, exe: File): Added? = runCatching {
-        val o = JSONObject(File(home, "mod.json").readText())
+        val o = JSONObject(File(home, NOTE).readText())
         fun list(k: String) = o.getJSONArray(k).let { a -> (0 until a.length()).map { a.getString(it) } }
         val up = o.getInt("up"); val base = above(exe, up)
-        Added(o.getString("name"), home, up, base, list("files").onEach { Archive.place(base, it) }, list("had").toSet(), list("dirs").onEach { Archive.place(base, it) }, o.getBoolean("done"))
+        Added(o.getString("name"), home, up, base, list("files").onEach { Archive.place(base, it) }, list("had").toSet(), list("dirs").onEach { Archive.place(base, it) },
+            o.optString("state").ifEmpty { if (o.optBoolean("done")) ON else NEW }, o.optBoolean("together"), o.optJSONObject("nexus"))
     }.getOrNull()
 
     private fun all(exe: File): List<Added> = File(exe.parentFile, FOLDER).listFiles().orEmpty().filter { it.isDirectory && it.name.toIntOrNull() != null }.sortedBy { it.name.toInt() }.mapNotNull { read(it, exe) }
 
-    /** What was added, the last one first. One that was interrupted is taken back. */
+    /** What was added, the last one first. What was interrupted is taken back. */
     @Synchronized fun added(exe: File): List<Added> {
-        for (a in all(exe).filter { !it.done }) runCatching { remove(exe, a) }
+        for (a in all(exe)) if (a.state == NEW) runCatching { remove(exe, a) } else if (a.state == GOING) runCatching { take(exe, a, keep = true); a.write(state = SWITCHED_OFF) }
         val store = File(exe.parentFile, FOLDER)
-        for (d in store.listFiles().orEmpty()) if (!File(d, "mod.json").isFile && !File(d, "kept").exists()) runCatching { Wipe.folder(d, store) }
-        return all(exe).filter { it.done }.reversed()
+        for (d in store.listFiles().orEmpty()) if (!File(d, NOTE).isFile && !File(d, "kept").exists()) runCatching { Wipe.folder(d, store) }
+        return all(exe).filter { it.state == ON || it.state == SWITCHED_OFF }.reversed()
     }
 
-    val kinds = setOf("zip", "dll", "asi")
+    val kinds = setOf("zip", "7z", "rar", "dll", "asi")
 
-    /** Brings in [from], a .zip or a single file. The files it takes the place of are kept. */
-    @Synchronized fun add(exe: File, from: File) {
+    private fun next(store: File) = File(store, "${(store.listFiles().orEmpty().mapNotNull { it.name.toIntOrNull() }.maxOrNull() ?: 0) + 1}")
+
+    /** What may be said to the user as it is. */
+    private class Plainly(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+    /** Brings in [from], an archive or a single file. The files it takes the place of are kept. */
+    @Synchronized fun add(exe: File, from: File, name: String? = null, nexus: JSONObject? = null) {
         val top = exe.parentFile ?: throw IOException("That did not work")
         added(exe)
         val store = File(top, FOLDER)
-        val home = File(store, "${(store.listFiles().orEmpty().mapNotNull { it.name.toIntOrNull() }.maxOrNull() ?: 0) + 1}")
-        val new = File(home, "new")
+        val home = next(store)
         try {
-            if (!new.mkdirs()) throw IOException("That did not work")
-            if (top.usableSpace < from.length() + 50_000_000) throw IOException("Not enough space")
-            val (up, paths) = if (from.extension.equals("zip", true)) unpack(from, new, exe) else {
-                val dir = if (from.extension.equals("asi", true)) top.at("scripts") ?: top.at("plugins") else unreal(top).singleOrNull()
-                val path = (dir?.let { it.relativeTo(top).path + "/" } ?: "") + from.name
-                if (File(top, path).canonicalPath == from.canonicalPath) throw IOException("It is there already")
-                File(new, path).apply { parentFile!!.mkdirs() }.let { from.copyTo(it) }
-                0 to listOf(path)
-            }
+            if (!home.mkdirs()) throw IOException("That did not work")
+            val raw = File(home, "raw").apply { mkdirs() }; val own = File(home, "files")
+            val packed = from.extension.lowercase() in setOf("zip", "7z", "rar")
+            if (top.usableSpace < from.length() * (if (packed) 2 else 1) + SPARE) throw Plainly("Not enough space")
+            if (packed) unpack(from, raw) else from.copyTo(File(raw, from.name))
+            val there = raw.walkTopDown().filter { it.isFile }.map { it.relativeTo(raw).path }.toList()
+            if (there.any { it.lowercase().endsWith("fomod/moduleconfig.xml") }) throw Plainly("This mod comes with an installer of its own, which cannot run here yet")
+            val (up, to) = places(there, exe) ?: throw Plainly(NOT_READ)
             val base = above(exe, up)
-            // Names as they are written in the game's folder, whatever the mod writes.
-            val to = paths.associateWith { proper(base, it) }
-            val dirs = to.values.flatMap { p -> generateSequence(File(p).parentFile) { it.parentFile }.map { it.path } }.distinct().filter { !File(base, it).exists() }
-            val name = if (from.extension.equals("zip", true)) from.nameWithoutExtension else from.name
-            // Written down before anything in the game is touched.
-            Added(name, home, up, base, to.values.distinct(), to.values.filter { File(base, it).exists() }.toSet(), dirs, false).write()
-            val a = read(home, exe) ?: throw IOException("That did not work")
-            for ((p, t) in to) {
-                val at = a.file(t)
-                outside(base, at)
-                if (at.isDirectory) throw IOException("That did not work")
-                at.parentFile!!.mkdirs()
-                if (at.exists()) { val k = File(a.kept, t); k.parentFile!!.mkdirs(); rename(at, k) }
-                rename(File(new, p), at)
+            val files = LinkedHashMap<String, File>()
+            for ((r, t) in to) {
+                // Names as they are written in the game's folder, whatever the mod writes.
+                val p = proper(base, t)
+                if (File(base, p).canonicalPath == from.canonicalPath) throw Plainly("It is there already")
+                if (files.keys.none { it.equals(p, true) }) files[p] = File(raw, r)
             }
-            a.write(done = true)
-            Wipe.folder(new, home)
+            for ((p, f) in files) File(own, p).let { it.parentFile!!.mkdirs(); rename(f, it) }
+            Wipe.folder(raw, home)
+            val a = Added(name ?: if (packed) from.nameWithoutExtension else from.name, home, up, base, files.keys.toList(), emptySet(), emptyList(), NEW, false, nexus)
+            put(a, NEW)
+            read(home, exe)!!.write(state = ON)
         } catch (e: Exception) {
             read(home, exe)?.let { runCatching { remove(exe, it) } } ?: runCatching { Wipe.folder(home, store) }
             runCatching { if (store.list()?.isEmpty() == true) store.delete() }
-            throw if (e is IOException && e.message in setOf("Not enough space", "It is there already", NO_ZIP)) e else IOException(if (e.message.orEmpty().contains("ENOSPC")) "Not enough space" else "That did not work", e)
+            throw if (e is Plainly) e else IOException(if (e.message.orEmpty().let { "ENOSPC" in it || "No space" in it }) "Not enough space" else "That did not work", e)
         }
     }
 
-    private const val NO_ZIP = "This ZIP file cannot be read"
+    /** Puts its files into the game. Written down before anything there is touched. */
+    private fun put(a: Added, state: String) {
+        val files = a.files.filter { File(a.own, it).isFile }
+        for (p in files) { outside(a.base, a.file(p)); if (a.file(p).isDirectory) throw IOException("That did not work") }
+        a.write(had = files.filter { a.file(it).exists() }.toSet(), state = state,
+            dirs = files.flatMap { p -> generateSequence(File(p).parentFile) { it.parentFile }.map { it.path } }.distinct().filter { !File(a.base, it).exists() })
+        for (p in files) {
+            val at = a.file(p)
+            at.parentFile!!.mkdirs()
+            if (at.exists()) File(a.kept, p).let { it.parentFile!!.mkdirs(); rename(at, it) }
+            rename(File(a.own, p), at)
+        }
+    }
+
+    /** Uses an added mod or not. Switched on again it lies over all others. */
+    @Synchronized fun turn(exe: File, a: Added, on: Boolean, together: Boolean = false) {
+        if (a.on == on) return
+        if (!on) { a.write(state = GOING); take(exe, a, keep = true); read(a.home, exe)!!.write(state = SWITCHED_OFF, together = together); return }
+        val home = next(a.home.parentFile!!)
+        if (!a.home.renameTo(home)) throw IOException("That did not work")
+        val b = read(home, exe) ?: throw IOException("That did not work")
+        try { put(b, GOING); read(home, exe)!!.write(state = ON, together = false) }
+        catch (e: Exception) { runCatching { val c = read(home, exe)!!; if (c.state == GOING) { take(exe, c, keep = true); c.write(state = SWITCHED_OFF) } }; throw IOException("That did not work", e) }
+    }
+
+    /** Takes [a] out for good. An interrupted one can be done again. */
+    @Synchronized fun remove(exe: File, a: Added) {
+        if (a.state != SWITCHED_OFF) take(exe, a, keep = false)
+        val store = a.home.parentFile!!
+        Wipe.folder(a.home, store)
+        if (store.list()?.isEmpty() == true) store.delete()
+    }
+
+    /** Its files leave the game, and what they had replaced comes back. [keep]: they stay in our folder. */
+    private fun take(exe: File, a: Added, keep: Boolean) {
+        val later = all(exe).filter { it.on && it.number > a.number && it.base == a.base }.toMutableList()
+        fun away(f: File, p: String) { if (!f.isFile) return; val to = File(a.own, p); if (keep && !to.exists()) { to.parentFile!!.mkdirs(); rename(f, to) } else f.delete() }
+        for (p in a.files) {
+            val at = a.file(p); val kept = File(a.kept, p)
+            outside(a.base, at)
+            val n = later.indexOfFirst { p in it.files }
+            if (n >= 0) {
+                // A later one lies over it: what that one puts back is now what was there before this one.
+                val its = File(later[n].kept, p)
+                if (kept.isFile) { its.parentFile!!.mkdirs(); away(its, p); rename(kept, its) }
+                else if (p !in a.had && p in later[n].had) { later[n].write(had = later[n].had - p); away(its, p); later[n] = read(later[n].home, exe) ?: throw IOException("That did not work") }
+                continue
+            }
+            // Of a file the game had, nothing was replaced yet, or it is back already.
+            if (p in a.had && !kept.isFile) continue
+            // It has not left our folder: what lies in the game is not ours.
+            if (a.on || a.state == NEW && !File(a.own, p).isFile || a.state == GOING && !File(a.own, p).isFile) for (f in listOf(at, File(at.path + OFF), File(at.path + ALL))) away(f, p)
+            if (kept.isFile) rename(kept, at)
+        }
+        for (d in a.dirs.sortedByDescending { it.length }) {
+            val f = File(a.base, d)
+            if (f.isDirectory && !Files.isSymbolicLink(f.toPath()) && f.list()?.isEmpty() == true) { f.delete(); continue }
+            // Another mod still uses this folder; it goes with that one.
+            val n = later.indexOfFirst { l -> d !in l.dirs && l.files.any { it.startsWith("$d/") } }
+            if (n >= 0) { later[n].write(dirs = later[n].dirs + d); later[n] = read(later[n].home, exe) ?: continue }
+        }
+    }
+
+    private const val NOT_READ = "This archive cannot be read"
+    private const val SPARE = 50_000_000L
 
     /** No link on the way may lead out of the game. */
     private fun outside(base: File, at: File) {
@@ -168,76 +257,79 @@ object Mods {
         return path.split('/').joinToString("/") { n -> (d.takeIf { it.isDirectory }?.at(n)?.name ?: n).also { d = File(d, it) } }
     }
 
-    /** Folder names that belong to mods and are no mere wrapping. */
-    private val meant = setOf("scripts", "plugins", "update", "mods", "mod", "bepinex", "melonloader", "ue4ss", "reshade-shaders", "global", "data", "content", "binaries", "bin", "x64", "x86", "win64", "win32")
+    private fun unpack(from: File, to: File) {
+        if (from.extension.equals("zip", true).not()) {
+            try { Seven.all(from.path, to.path) } catch (e: IOException) { throw if (e.message == LOCKED) Plainly(LOCKED) else if ("os error 28" in e.message.orEmpty()) Plainly("Not enough space") else Plainly(NOT_READ, e) }
+            return
+        }
+        // Older programs write names the way DOS did.
+        val z = try { ZipFile(from) } catch (e: ZipException) { try { ZipFile(from, Charset.forName("ISO-8859-1")) } catch (_: Exception) { throw Plainly(NOT_READ, e) } }
+        z.use {
+            val all = z.entries().asSequence().filter { !it.isDirectory }.toList()
+            val space = to.usableSpace
+            if (space < all.sumOf { maxOf(0L, it.size) } + SPARE) throw Plainly("Not enough space")
+            for (e in all) {
+                val f = Archive.place(to, e.name.replace('\\', '/')) ?: continue
+                f.parentFile!!.mkdirs()
+                try { z.getInputStream(e).use { i -> f.outputStream().use { o -> i.copyTo(o, 1 shl 16) } } } catch (x: ZipException) { throw Plainly(NOT_READ, x) }
+            }
+        }
+    }
+    private const val LOCKED = "This archive has a password"
 
     private val notes = listOf("readme", "read me", "read_me", "read-me", "changelog", "license", "licence", "credits", "install", "instruction", "manual", "preview", "screenshot")
     /** What lies beside the files to tell people something is not for the game. Any other .txt may be a mod's settings. */
     internal fun isNote(name: String) = name.lowercase().let { n -> n.substringAfterLast('.') in setOf("md", "url", "pdf", "htm", "html", "rtf", "doc", "docx", "nfo") || n.substringAfterLast('.') in setOf("txt", "png", "jpg", "jpeg") && notes.any { it in n } }
 
-    /** Unpacks it, and says how many folders above the program its files belong and which they are. */
-    private fun unpack(zip: File, to: File, exe: File): Pair<Int, List<String>> {
-        // Older programs write names the way DOS did.
-        val z = try { ZipFile(zip) } catch (e: ZipException) { try { ZipFile(zip, Charset.forName("ISO-8859-1")) } catch (_: Exception) { throw IOException(NO_ZIP, e) } }
-        z.use {
-            val all = z.entries().asSequence().filter { !it.isDirectory }.map { it to it.name.replace('\\', '/').trimStart('/') }.filter { (_, n) -> !n.startsWith("__MACOSX/") && !n.endsWith("/.DS_Store") && n.isNotEmpty() }.toList().let { l -> l.filter { '/' in it.second || !isNote(it.second) }.ifEmpty { l } }
-            if (all.isEmpty()) throw IOException(NO_ZIP)
-            val space = to.usableSpace
-            if (space < all.sumOf { maxOf(0L, it.first.size) } + 50_000_000) throw IOException("Not enough space")
-            val top = exe.parentFile!!
-            // The folders from the program upwards: a mod for bin/game.exe may begin with "bin".
-            val above = generateSequence(top) { it.parentFile }.take(4).toList()
-            var cut = ""
-            var up = 0
-            while (true) {
-                val names = all.map { it.second.removePrefix(cut) }
-                val firsts = names.map { it.substringBefore('/') to ('/' in it) }.distinct()
-                up = above.indexOfFirst { d -> firsts.any { (n, folder) -> folder && n.equals(d.name, true) } } + 1
-                if (up > 0) break
-                val only = firsts.singleOrNull()?.takeIf { it.second }?.first ?: break
-                if (only.lowercase() in meant || top.at(only) != null) break
-                cut += "$only/"
-            }
-            val out = ArrayList<String>()
-            for ((e, n) in all) {
-                val p = n.removePrefix(cut)
-                val f = Archive.place(to, p) ?: continue
-                f.parentFile!!.mkdirs()
-                try { z.getInputStream(e).use { i -> f.outputStream().use { o -> i.copyTo(o, 1 shl 16) } } } catch (x: ZipException) { throw IOException(NO_ZIP, x) }
-                out += f.relativeTo(to).path
-            }
-            return up to out.distinctBy { it.lowercase() }
-        }
-    }
+    /** Folder names that belong to mods and are no mere wrapping. */
+    private val meant = setOf("scripts", "plugins", "update", "mods", "mod", "~mods", "bepinex", "melonloader", "ue4ss", "reshade-shaders", "global", "data", "content", "paks", "archive", "r6", "red4ext", "engine", "textures", "meshes", "dlc", "lua", "natives", "reframework")
+    /** Folders programs lie in, below the game's own. */
+    private val programs = setOf("bin", "binaries", "x64", "x86", "win64", "win32", "win_x64", "wingdk", "retail", "release", "system", "exe")
+    private val paks = setOf("pak", "ucas", "utoc", "sig")
+    private val bethesda = setOf("textures", "meshes", "interface", "sound", "music", "strings", "seq", "video", "lodsettings", "materials", "skse", "f4se", "nvse", "obse", "sfse", "scripts", "source", "menus", "shaders", "shadersfx", "trees", "facegen", "mcm")
 
-    /** Takes [a] out again and puts back what it had replaced. An interrupted one can be done again. */
-    @Synchronized fun remove(exe: File, a: Added) {
-        val later = all(exe).filter { it.home.name.toInt() > a.home.name.toInt() && it.base == a.base }.toMutableList()
-        for (p in a.files) {
-            val at = a.file(p); val kept = File(a.kept, p)
-            outside(a.base, at)
-            val n = later.indexOfFirst { it.done && p in it.files }
-            if (n >= 0) {
-                // A later one lies over it: what that one puts back is now what was there before this one.
-                val its = File(later[n].kept, p)
-                if (kept.isFile) { its.parentFile!!.mkdirs(); its.delete(); rename(kept, its) }
-                else if (p !in a.had && p in later[n].had) { later[n].write(had = later[n].had - p); its.delete(); later[n] = read(later[n].home, exe) ?: throw IOException("That did not work") }
-                continue
+    /**
+     * Where the unpacked [files] go: so many folders above the program, and for each file its place from there. Null: nothing
+     * for a game in it. Mods are packed in many ways; most begin at the game's folder, some at the program's, and many have
+     * a folder of their own around everything.
+     */
+    internal fun places(files: List<String>, exe: File): Pair<Int, Map<String, String>>? {
+        val all = files.filter { !it.startsWith("__MACOSX/") && !it.endsWith(".DS_Store") && !it.equals("desktop.ini", true) }
+        val top = exe.parentFile!!
+        // The program's folder and those above it, up to the game's own.
+        val roots = ArrayList<File>().apply { add(top) }
+        while (roots.last().name.lowercase() in programs && roots.size < 5) { val d = roots.last(); roots += d.parentFile ?: break; if (d.name.equals("Binaries", true)) d.parentFile?.parentFile?.takeIf { it.at("Engine") != null }?.let { roots += it } }
+        var cut = ""
+        while (true) {
+            val names = all.map { it to it.removePrefix(cut) }.let { l -> l.filter { '/' in it.second || !isNote(it.second) }.ifEmpty { l } }
+            if (names.isEmpty()) return null
+            fun begin(up: Int, into: String = "", flat: Boolean = false) = up to names.associate { (f, n) -> f to into + if (flat) n.substringAfterLast('/') else n }
+            val folders = names.filter { '/' in it.second }.map { it.second.substringBefore('/') }.distinctBy { it.lowercase() }
+            val single = names.filter { '/' !in it.second }.map { it.second }
+            fun kind(n: String) = n.substringAfterLast('.', "").lowercase()
+            // Unreal's packages.
+            if (names.all { kind(it.second) in paks } && folders.none { it.equals("Content", true) }) (listOf(top) + unreal(top)).firstNotNullOfOrNull { d -> d.takeIf { it.parentFile?.name.equals("Binaries", true) }?.parentFile?.parentFile }?.let { game ->
+                val p = game.at("Content")?.at("Paks")
+                if (p != null) { val up = generateSequence(top) { it.parentFile }.take(5).indexOfFirst { p.path.startsWith(it.path + "/") }; return begin(up, p.relativeTo(above(exe, up)).path + "/~mods/", flat = true) }
             }
-            // Of a file the game had, nothing was replaced yet, or it is back already.
-            if (p in a.had && !kept.isFile) continue
-            for (f in listOf(at, File(at.path + OFF), File(at.path + ALL))) if (f.isFile) f.delete()
-            if (kept.isFile) rename(kept, at)
+            // Skyrim, Fallout and their kind: everything belongs into Data.
+            val data = top.at("Data")?.takeIf { d -> d.list().orEmpty().any { it.endsWith(".esm", true) } }
+            if (data != null && folders.none { it.equals("Data", true) } && (single.any { kind(it) in setOf("esp", "esm", "esl", "bsa", "ba2") } || folders.any { it.lowercase() in bethesda })) return begin(0, data.name + "/")
+            // It names a folder on the way to the program, or one the game has.
+            for (i in 1 until roots.size) if (folders.any { it.equals(roots[i - 1].name, true) }) return begin(i)
+            for ((i, d) in roots.withIndex()) if (folders.any { d.at(it)?.isDirectory == true }) return begin(i)
+            if (exe.name.equals("witcher3.exe", true) && folders.any { it.startsWith("mod", true) } && single.isEmpty() && folders.none { it.equals("mods", true) }) return begin(roots.size - 1, "mods/")
+            val bep = roots.withIndex().firstOrNull { it.value.at("BepInEx") != null }
+            if (bep != null && folders.none { it.equals("BepInEx", true) }) {
+                if (folders.any { it.lowercase() in setOf("plugins", "patchers", "config") }) return begin(bep.index, "BepInEx/")
+                if (single.any { kind(it) == "dll" && it.lowercase().removeSuffix(".dll") !in libraries + drawing }) return begin(bep.index, "BepInEx/plugins/")
+            }
+            // Only wrapped.
+            if (folders.size == 1 && single.isEmpty() && folders[0].lowercase() !in meant) { val more = cut + folders[0] + "/"; if (all.none { it.startsWith(more) }) return null; cut = more; continue }
+            if (folders.isEmpty() && single.size == 1 && kind(single[0]) == "asi") (top.at("scripts") ?: top.at("plugins"))?.let { return begin(0, it.name + "/") }
+            if (folders.isEmpty() && single.all { kind(it) == "dll" }) unreal(top).singleOrNull()?.let { return begin(0, it.relativeTo(top).path + "/") }
+            // Folders alone begin at the game's own folder, single files belong beside the program.
+            return begin(if (single.isEmpty()) roots.size - 1 else 0)
         }
-        for (d in a.dirs.sortedByDescending { it.length }) {
-            val f = File(a.base, d)
-            if (f.isDirectory && !Files.isSymbolicLink(f.toPath()) && f.list()?.isEmpty() == true) { f.delete(); continue }
-            // Another mod still uses this folder; it goes with that one.
-            val n = later.indexOfFirst { l -> d !in l.dirs && l.files.any { it.startsWith("$d/") } }
-            if (n >= 0) { later[n].write(dirs = later[n].dirs + d); later[n] = read(later[n].home, exe) ?: continue }
-        }
-        val store = a.home.parentFile!!
-        Wipe.folder(a.home, store)
-        if (store.list()?.isEmpty() == true) store.delete()
     }
 }

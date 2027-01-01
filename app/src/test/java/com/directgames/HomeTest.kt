@@ -447,11 +447,30 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         rule.onNodeWithText("version.dll").performClick(); rule.waitUntil(10_000) { File(dir, "version.dll.off").isFile }; until("Off"); shot("mods")
         rule.onNodeWithText("Use mods").performClick(); rule.waitUntil(10_000) { !File(dir, "dinput8.dll").exists() && !File(dir, "scripts/Widescreen.asi").exists() }
         rule.waitForIdle(); rule.onNodeWithText("Use mods").performClick(); rule.waitUntil(10_000) { File(dir, "dinput8.dll").isFile && File(dir, "scripts/Widescreen.asi").isFile }; assertFalse(File(dir, "version.dll").exists())
-        rule.onNodeWithText("Carbon HD").performClick(); until("Remove Carbon HD?"); rule.onNodeWithText("Remove").performClick(); rule.waitUntil(10_000) { !File(dir, "tracks").exists() }
+        rule.onNodeWithText("Carbon HD").performClick(); until("Use this mod"); shot("mod-added"); rule.onNodeWithText("Remove").performClick(); until("Remove Carbon HD?"); rule.onNodeWithText("Remove").performClick(); rule.waitUntil(10_000) { !File(dir, "tracks").exists() }
         rule.onNodeWithText("✕").performClick(); until("3 found"); shot("options-mods")
     }
 
     private fun File.deleteAll() { listFiles()?.forEach { if (it.isDirectory) it.deleteAll() else it.delete() }; delete() }
+
+    @Test fun `mods of Nexus Mods can be looked through without an account`() {
+        val dir = File(Paths.files.parentFile, "carbon").apply { deleteAll(); mkdirs() }
+        val g = GameEntry("g9", "Need for Speed Carbon", File(dir, "nfsc.exe").apply { writeText("x") }.path, lastPlayed = 9, artDate = Long.MAX_VALUE)
+        val asked = java.util.Collections.synchronizedList(ArrayList<String>()); val before = Nexus.ask
+        fun mod(i: Int, n: String) = """{"modId":$i,"name":"$n","summary":"Widescreen, new textures and a longer view.","author":"Somebody","version":"1.$i","downloads":${i * 12345},"endorsements":${i * 321},"thumbnailUrl":null,"pictureUrl":null,"updatedAt":"2026-12-0${i}T10:00:00Z"}"""
+        Nexus.ask = { url, text, _ ->
+            val t = text.orEmpty(); asked += "$url $t"
+            if ("games(" in t) """{"data":{"games":{"nodes":[{"id":3972,"name":"Need for Speed: Carbon","domainName":"needforspeedcarbon","modCount":55}]}}}"""
+            else if ("modFiles" in t) """{"data":{"modFiles":[{"fileId":7,"name":"Redux full","version":"3.0","category":"MAIN","sizeInBytes":"734003200","date":1700000000,"description":"Everything","uri":"redux.7z"},{"fileId":6,"name":"Old","version":"2","category":"OLD_VERSION","sizeInBytes":"1","date":1,"description":"","uri":"o.zip"}],"mod":{"description":"[b]Redux[/b]<br />All &amp; more","modRequirements":{"nexusRequirements":{"nodes":[{"modId":"2","modName":"Mod Menu","gameId":"3972","notes":"","externalRequirement":false}]}}}}}"""
+            else """{"data":{"mods":{"totalCount":3,"nodes":[${mod(1, "Need for Speed Carbon Redux")},${mod(2, "Mod Menu")}]}}}"""
+        }
+        try {
+            Library.put(g); scene.onActivity { a -> a.setContent { AppTheme { GameOptions(a, g, {}) { it() } } } }; rule.waitForIdle()
+            rule.onNodeWithText("Mods").performClick(); until("No mods found"); rule.onNodeWithText("Nexus Mods").performClick(); until("Need for Speed Carbon Redux"); shot("nexus")
+            rule.onNodeWithText("Need for Speed: Carbon").assertExists(); rule.onNodeWithText("More").assertExists(); assertTrue(asked.none { "adultContent\":[{\"value\":false" !in it && "mods(filter" in it })
+            rule.onNodeWithText("Need for Speed Carbon Redux").performClick(); until("Redux full 3.0"); shot("nexus-mod"); rule.onNodeWithText("Mod Menu").assertExists(); rule.onNodeWithText("Redux\nAll & more").assertExists(); rule.onAllNodesWithText("Old", substring = true).assertCountEquals(0)
+        } finally { Nexus.ask = before }
+    }
 
     @Test fun `a search without a result leads back to the games`() {
         fun search(t: String) { rule.onAllNodesWithContentDescription("Search").onFirst().performClick(); rule.waitForIdle(); rule.onNode(hasSetTextAction()).performTextReplacement(t); rule.onNodeWithText("Done").performClick(); rule.waitForIdle() }

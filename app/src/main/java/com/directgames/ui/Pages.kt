@@ -489,7 +489,7 @@ fun GameOptions(activity: MainActivity, start: GameEntry, onClose: () -> Unit, f
         open == "clip" -> ClipChooser(game, { open = "" }) { c -> save { it.copy(clip = c) } }
         open == "windows" -> WindowsPartsSheet(activity, game, { open = "" }) { g -> keep { it.copy(windowsParts = g.windowsParts) } }
         open == "installer" -> FilePicker("Run installer", { open = "" }, folder = false, accept = com.directgames.core.Runner::runs, start = File(game.exe).parentFile) { f -> open = ""; onClose(); GameActivity.open(activity, game, f) }
-        open == "mods" -> ModsSheet(activity, game, { open = "" }, files)
+        open == "mods" -> ModsSheet(activity, game, { open = "" }, files) { how -> keep(how) }
         open == "saves" -> SavesSheet(activity, game, { open = "" }) { g -> keep { it.copy(saveFolder = g.saveFolder) } }
         open == "name" -> TextSheet("Name", game.name, { open = "" }) { n -> if (n.isNotBlank()) save { it.copy(name = n.trim()) } else open = "" }
         open == "size" -> SizeSheet(Runner.size(game), { open = "" }) { v -> save { it.copy(size = v) } }

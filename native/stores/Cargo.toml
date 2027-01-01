@@ -43,7 +43,9 @@ serde_json = { version = "1", features = ["preserve_order"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
 # NVIDIA packs PhysX this way.
-sevenz-rust2 = { version = "0.30", default-features = false }
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["bzip2", "deflate", "ppmd"] }
+# .rar files of mods: a port of libarchive's readers, BSD-2-Clause.
+rar-reader = "0.1"
 sha1 = "0.10"
 sha2 = "0.10"
 tungstenite = { version = "0.26", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
