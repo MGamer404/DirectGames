@@ -707,6 +707,9 @@ static bool fill( struct parser_stream *s )
         }
         if (ret != AVERROR(EAGAIN)) { s->eos = true; break; }
         packet = next_packet( s );
+        /* WMA Pro loses the time of the first packet. Without it all sound up to the next one counts as time 0 and goes before the first picture:
+         * Wine's 50 sound buffers are used up, and the film never starts (Super Street Fighter IV). */
+        if (packet && s->codec->codec_type == AVMEDIA_TYPE_AUDIO && s->follow == AV_NOPTS_VALUE) s->follow = packet->pts;
         if ((ret = avcodec_send_packet( s->codec, packet )) && packet && ret != AVERROR(EAGAIN)) SAY( "%s: %s", s->codec->codec->name, av_err2str( ret ) );
         if (!packet && ret) s->eos = true;
         av_packet_free( &packet );
