@@ -616,8 +616,8 @@ class GameActivity : PlayScreen() {
     private fun exchange(s: Screen.Stats) {
         if (s.typing != typing) {
             typing = s.typing
-            if (typing > 0) { if (Handling.now.autoKeyboard && inGame && writes?.typing != true && !hasKeys() && System.currentTimeMillis() - pressedAt < 1500) { keyboard(); called = true } }
-            else if (called) { called = false; writes?.typing = false; getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(hand.windowToken, 0) }
+            if (typing > 0) { if (Handling.now.autoKeyboard && inGame && writes?.typing != true && !xmbTypes && !hasKeys() && System.currentTimeMillis() - pressedAt < 1500) { keyboard(); called = true } }
+            else if (called) { called = false; closeTyping(); writes?.typing = false; getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(hand.windowToken, 0) }
         }
         if (s.wanted != wanted) { wanted = s.wanted; clip.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.let { Screen.paste(it.toString()) } }
         if (s.copies != copies) {
@@ -891,8 +891,14 @@ class GameActivity : PlayScreen() {
         menu = false
         menuInFront(false)
         hand.requestFocus()
-        writes?.typing = true
         called = false
+        pads?.release(); buttons.release()
+        // The releases go to the keyboard's window; nothing stays held here.
+        if (openTyping()) { select = false; start = false } else phoneKeyboard()
+    }
+
+    override fun phoneKeyboard() {
+        writes?.typing = true
         getSystemService(InputMethodManager::class.java).let { it.restartInput(hand); it.showSoftInput(hand, 0) }
     }
 
@@ -965,6 +971,7 @@ class GameActivity : PlayScreen() {
     // ---- input
 
     private val inGame get() = !menu && !paused && problem == null && editor == null && tuner == null && !loading
+    override val typable get() = inGame
 
     /** Something in the menu is selected; [lost] goes up when a button finds nothing selected. */
     override var selected = false
@@ -1000,6 +1007,8 @@ class GameActivity : PlayScreen() {
             menu = true
             return true
         }
+        // Select + X calls the XMB keyboard; a second time closes it, which the keyboard sees to itself.
+        if (inGame && select && down && e.repeatCount == 0 && e.keyCode == KeyEvent.KEYCODE_BUTTON_X && Settings.xmb) { keyboard(); return true }
         // The button in the middle of a controller; games hardly ever hear of it.
         if (e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
             if (!down && inGame) { pads?.release(); menu = true } else if (!down && menu) { picks.open = null; menu = false; hand.requestFocus() }

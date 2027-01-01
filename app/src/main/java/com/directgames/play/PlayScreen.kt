@@ -11,6 +11,9 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import com.directgames.core.Settings
 import com.directgames.ui.AppTheme
@@ -18,6 +21,7 @@ import com.directgames.ui.Beside
 import com.directgames.ui.SecondPage
 import com.directgames.ui.SecondPanel
 import com.directgames.ui.Sheets
+import com.directgames.ui.XmbKeyboardPanel
 
 /** What every screen with a running game has: the other screen beside it (SecondScreen.kt), the HUD, and a menu that may lie there. */
 abstract class PlayScreen : ComponentActivity(), Beside {
@@ -49,12 +53,36 @@ abstract class PlayScreen : ComponentActivity(), Beside {
         }
         typist.isFocusable = false
         second = SecondScreen(this, home, stage, { AppTheme { SecondPanel(this); Sheets(second.floor) } }, under, side, { secondOwn ?: Settings.second }, ::moved)
-        cover.setContent(overlay)
+        cover.setContent {
+            overlay()
+            typed?.takeIf { typable }?.let { t -> AppTheme { XmbKeyboardPanel(t, onClose = ::closeTyping, onSystemKeyboard = { closeTyping(); later.postDelayed(::phoneKeyboard, 200) }, combo = true) } }
+        }
         setContentView(home)
     }
 
+    // ---- the XMB look's keyboard over the game
+
+    /** What it types through while it is up. */
+    private var typed by mutableStateOf<GameTyping?>(null)
+    protected val xmbTypes get() = typed != null
+    /** The game is being played: nothing else lies over it. */
+    protected open val typable get() = false
+
+    /** In the XMB look this keyboard stands where Android's would; false: the other look. Call it with nothing held. */
+    protected fun openTyping(): Boolean {
+        if (!Settings.xmb) return false
+        typed = GameTyping { hand }
+        return true
+    }
+
+    protected fun closeTyping() { typed = null }
+
+    /** Android's own, which the XMB keyboard has a key for. */
+    protected open fun phoneKeyboard() {}
+
     /** The game is on another screen than before. */
     protected open fun moved() {
+        closeTyping()
         hud?.again(second.swapped)
         dress()
         writes?.let { if (it.typing) it.typing = false }
@@ -79,7 +107,7 @@ abstract class PlayScreen : ComponentActivity(), Beside {
     protected open fun point(flags: Int, x: Float, y: Float, wheel: Int) = Inputs.pointer(flags, x, y, wheel)
 
     override fun onStart() { super.onStart(); if (laid) second.start() }
-    override fun onStop() { super.onStop(); if (laid) second.stop() }
+    override fun onStop() { super.onStop(); closeTyping(); if (laid) second.stop() }
     override fun onDestroy() { if (laid) second.close(); super.onDestroy() }
 
     // ---- the HUD
