@@ -8,6 +8,8 @@ Versions: the owner started the count again on 2026-12-23, 9:09 PM EST. After 0.
 - Options > Game > Mods: every mod library and .asi with a switch, one for all, "Add" for a .zip, .dll or .asi; what was added can be removed, and the files it replaced come back (core/Mods.kt, ui/ModPages.kt). Off = the file gets another name, so it holds for every Wine; also new: DirectX wrappers (d3d9, dxgi ...), .asi files, and the deeper folder of Unreal games.
 - An interrupted adding or removing is taken back or can be done again: written down in .directgames-mods/N/mod.json before a file of the game is touched.
 - "Nothing found for ..." with Show all games and Search all my stores. The log names the mods.
+## 2027-01-01 — Drivers that give no files of their memory (fix/drivers-without-files, not on main)
+- A Huawei SLG-W09 (Android 12, Maleoon 920A) with 0.9.0: every 32-bit program ended with "Unable to load get_memory_fd_khr". Our Vulkan part tries three ways to give a 32-bit game its memory; the first one needs VK_KHR_external_memory_fd, and was tried without asking whether the driver has it. It is left out there now, and the two ways through Android's buffers are tried.
 ## 2027-01-01 — Release 0.9.0 (owner, 5:00 PM EST: "good, then release")
 - Owner, 4:45 PM: "prep 0.9.0", "dont forget photos". Version code 50; release text with five pictures, README gone through (Xbox installs confirmed, F1 2020, WowBox64, pull requests' authors).
 - New pictures: xbox-game.jpg (the owner's own), f1.jpg and wowbox64.jpg (Odin 3 Portal, hidden screen, 4878c174's app).
