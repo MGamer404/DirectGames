@@ -140,6 +140,8 @@ object SteamAccounts {
         all.put(id, (old?.let { JSONObject(it.toString()) } ?: JSONObject().put("id", id).put("name", kept().optString("name"))).put("token", "").put("expired", true))
         saved.write(all)
         generation++
+        // The library that was in use stays with its account.
+        if (inUse.isFile) inUse.copyTo(games(id), overwrite = true)
         Shelf.forgetSteam()
         if (held) { pending = true; return }
         finishExpired(id)
