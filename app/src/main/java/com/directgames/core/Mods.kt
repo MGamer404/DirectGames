@@ -32,6 +32,18 @@ object Mods {
     private fun unreal(dir: File): List<File> = dir.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith(".") && !it.name.equals("Engine", true) }
         .mapNotNull { it.at("Binaries") }.flatMap { b -> listOf("Win64", "Win32", "WinGDK").mapNotNull { b.at(it) } }.filter { d -> d.list().orEmpty().any { it.endsWith(".exe", true) } }
 
+    private val found = java.util.concurrent.ConcurrentHashMap<String, File>()
+    /**
+     * The game's own program. Some copies start through a small one that lies alone above the game, and mods belong beside the
+     * large one further inside. Looks through folders: not for the main thread.
+     */
+    fun program(exe: File): File = found.getOrPut("${exe.path} ${exe.length()}") {
+        val top = exe.parentFile ?: return exe
+        fun File.hasDlls() = list().orEmpty().any { it.endsWith(".dll", true) }
+        if (top.hasDlls() || unreal(top).isNotEmpty()) return@getOrPut exe
+        GameFinder.programs(top, 5).filter { it.parentFile != top && it.length() > 4 * exe.length() && it.parentFile!!.hasDlls() }.maxByOrNull { it.length() } ?: exe
+    }
+
     /** The libraries Wine has to take from the game in [dir]. */
     fun overrides(dir: File?): List<String> {
         if (dir == null) return emptyList()

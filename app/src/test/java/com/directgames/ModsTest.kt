@@ -139,6 +139,16 @@ class ModsTest {
         Mods.remove(exe, a); Mods.remove(exe, a); assertEquals(before, all())
     }
 
+    @Test fun `mods belong beside the real program`() {
+        fun big(path: String, size: Int) = put(path, "x".repeat(size))
+        // A small program alone above the game.
+        val play = big("Play.exe", 100); val game = big("Game/Auto/GTAIV.exe", 5000); put("Game/Auto/binkw32.dll", "x"); big("Game/Auto/PlayGame.exe", 300); big("Tools/Huge.exe", 9000); big("Redist/vcredist_x86.exe", 99000)
+        File(dir, "nfsc.exe").delete(); assertEquals(game, Mods.program(play))
+        // The usual kind: what lies beside it is the game's.
+        put("other/a.dll", "x"); val usual = big("other/o.exe", 50); big("other/bin/editor2.exe", 9000); put("other/bin/b.dll", "x"); assertEquals(usual, Mods.program(usual))
+        val lone = big("lone/l.exe", 5000); big("lone/sub/s.exe", 6000); assertEquals(lone, Mods.program(lone))
+    }
+
     @Test fun `each kind of mod finds its folder`() {
         fun where(exe: File, vararg files: String) = Mods.places(files.toList(), exe)?.let { (up, m) -> val b = generateSequence(exe.parentFile) { it.parentFile }.elementAt(up); m.values.map { File(b, it).relativeTo(dir).path } }
         // Cyberpunk: the program lies two folders deep.

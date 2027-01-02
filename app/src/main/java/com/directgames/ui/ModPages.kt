@@ -21,7 +21,7 @@ import java.io.File
 /** Beside "Mods" in a game's options. */
 @Composable
 internal fun modsSay(game: GameEntry): String {
-    val n by produceState<Pair<Int, Boolean>?>(null, game.exe) { value = withContext(Dispatchers.IO) { runCatching { File(game.exe).let { Mods.count(it) to Mods.used(it) } }.getOrDefault(0 to false) } }
+    val n by produceState<Pair<Int, Boolean>?>(null, game.exe) { value = withContext(Dispatchers.IO) { runCatching { Mods.program(File(game.exe)).let { Mods.count(it) to Mods.used(it) } }.getOrDefault(0 to false) } }
     val (count, used) = n ?: return ""
     return if (count == 0) "None" else if (!used) "Off" else Words.of("{#} found", "$count")
 }
@@ -31,12 +31,13 @@ private class ModsSeen(val loose: List<Mods.Switch>, val added: List<Mods.Added>
 /** Every mod with a switch, and beside it what Nexus Mods has for the game. [files]: asks for access to the storage first. [keep] changes the game. */
 @Composable
 internal fun ModsSheet(activity: MainActivity, game: GameEntry, onClose: () -> Unit, files: (() -> Unit) -> Unit, keep: ((GameEntry) -> GameEntry) -> Unit) {
-    val exe = remember(game.exe) { File(game.exe) }
+    // The one the mods lie beside; known once the page has looked.
+    var exe by remember(game.exe) { mutableStateOf(File(game.exe)) }
     val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) }
     var version by remember { mutableIntStateOf(0) }
     var seen by remember { mutableStateOf<ModsSeen?>(null) }
-    LaunchedEffect(version) { seen = withContext(Dispatchers.IO) { Nexus.load(activity); val a = runCatching { Mods.added(exe) }.getOrDefault(emptyList()); ModsSeen(runCatching { Mods.loose(exe) }.getOrDefault(emptyList()), a, runCatching { Mods.used(exe) }.getOrDefault(false)) } }
+    LaunchedEffect(version) { exe = withContext(Dispatchers.IO) { Mods.program(File(game.exe)) }; seen = withContext(Dispatchers.IO) { Nexus.load(activity); val a = runCatching { Mods.added(exe) }.getOrDefault(emptyList()); ModsSeen(runCatching { Mods.loose(exe) }.getOrDefault(emptyList()), a, runCatching { Mods.used(exe) }.getOrDefault(false)) } }
     var busy by remember { mutableStateOf<String?>(null) }
     var part by remember { mutableStateOf<Float?>(null) }
     val stop = remember { java.util.concurrent.atomic.AtomicBoolean() }
