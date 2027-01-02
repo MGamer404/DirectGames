@@ -13,7 +13,8 @@ import java.io.File
  * one that goes here, encrypted like every sign-in. Each account keeps its own list of games.
  */
 object SteamAccounts {
-    class Account(val id: String, val name: String)
+    /** [login] is the account name Steam knows, [expired] one whose sign-in has run out and waits for a new one. */
+    class Account(val id: String, val name: String, val login: String = name, val expired: Boolean = false)
 
     /** The engine's sign-in as it lies on the phone, and its part in a switch. Tests put their own here. */
     internal var kept: () -> JSONObject = { Vault("steam").read() }
@@ -25,8 +26,14 @@ object SteamAccounts {
     /** Goes up whenever the account in use changes; a game list on its way from another one can tell it is stale. */
     var generation = 0L; private set
 
-    private fun id(of: JSONObject) = if (of.optString("token").isEmpty()) "" else of.optString("id")
+    /** Marked expired while a download or a game held the account; the switch waits for [resume]. */
+    private var pending = false
+
+    private fun active(of: JSONObject) = if (!of.optBoolean("expired") && of.optString("token").isNotEmpty()) of.optString("id") else ""
+    private fun savedId(of: JSONObject) = if (of.optBoolean("expired") || of.optString("token").isNotEmpty()) of.optString("id") else ""
     private fun name(of: JSONObject) = listOf(of.optString("persona"), of.optString("name")).firstOrNull { it.isNotEmpty() } ?: "Steam"
+    private fun login(of: JSONObject) = of.optString("name").ifEmpty { name(of) }
+    private fun expired(of: JSONObject) = of.optBoolean("expired") || of.optString("token").isEmpty()
     private fun games(id: String) = File(Paths.files, "stores/steam-games-$id.json")
     private val inUse get() = File(Paths.files, "stores/steam-games.json")
 
@@ -40,42 +47,119 @@ object SteamAccounts {
     }
 
     /** The account in use; empty when nobody is signed in. */
-    fun current(): String = runCatching { id(kept()) }.getOrDefault("")
+    fun current(): String = runCatching { active(kept()) }.getOrDefault("")
+
+    /** Whose sign-in the engine holds: the one in use, or the empty token of one marked expired. Empty when none. */
+    @Synchronized fun identity(): String = runCatching {
+        val now = kept()
+        if (now.optBoolean("expired")) now.optString("id") else active(now)
+    }.getOrDefault("")
+
+    /** The account the engine marked expired, if it did. */
+    @Synchronized internal fun expiredIdentity(): String = runCatching {
+        val now = kept()
+        if (now.optBoolean("expired")) now.optString("id") else ""
+    }.getOrDefault("")
 
     fun list(): List<Account> {
         remember()
         val all = saved.read()
         // In the order they were added: "the first account that has a game" goes by it.
-        return all.keys().asSequence().map { Account(it, name(all.getJSONObject(it))) }.toList()
+        return all.keys().asSequence().map { key ->
+            val o = all.getJSONObject(key)
+            Account(key, name(o), login(o), expired(o))
+        }.toList()
     }
 
     /** Keeps the account in use: after a sign-in, and before it goes, as Steam may have given it a new token. */
-    @Synchronized fun remember() {
+    @Synchronized fun remember(touch: Boolean = false) {
         val now = runCatching { kept() }.getOrNull() ?: return
-        val id = id(now)
-        if (id.isNotEmpty()) saved.write(JSONObject(saved.read().toString()).put(id, JSONObject(now.toString())))
+        val id = savedId(now)
+        if (id.isEmpty()) return
+        val all = JSONObject(saved.read().toString())
+        val entry = JSONObject(now.toString())
+        // When it was last used is the app's to know, not the engine's.
+        all.optJSONObject(id)?.let { old -> if (old.has("used") && !entry.has("used")) entry.put("used", old.optLong("used")) }
+        if (touch) { entry.put("used", System.currentTimeMillis()); pending = false }
+        all.put(id, entry)
+        saved.write(all)
     }
 
     /** A download or a running game holds on to its account. */
     fun busy() = PlayService.on || Shelf.steam == "game" ||
         Downloads.items.any { it.game.store == StoreId.STEAM && (it.state == Downloads.State.LOADING || it.state == Downloads.State.WAITING) }
 
+    /** The other kept account with a sign-in that still stands that was used last. */
+    private fun best(exclude: String): String? {
+        val all = saved.read()
+        return all.keys().asSequence()
+            .filter { it != exclude }
+            .mapNotNull { key -> all.optJSONObject(key)?.let { key to it } }
+            .filter { (_, o) -> !expired(o) }
+            .sortedByDescending { (_, o) -> o.optLong("used", 0) }
+            .map { it.first }
+            .firstOrNull()
+    }
+
     /** Puts [id] in use, or nobody so that another can sign in. Off the main thread. */
     @Synchronized fun use(id: String?) {
         remember()
         val now = kept()
-        val was = id(now)
-        val to = id?.let { saved.read().optJSONObject(it) }?.let { JSONObject(it.toString()) } ?: JSONObject()
+        val was = active(now)
+        val all = JSONObject(saved.read().toString())
+        val target = id?.let { all.optJSONObject(it) }?.takeIf { !expired(it) }
+        val to = target?.let { JSONObject(it.toString()).apply { remove("used") } } ?: JSONObject()
         // Which of Steam's servers to use is the phone's choice, not the account's.
         if (now.has("place") && !to.has("place")) to.put("place", now.get("place"))
+        if (target != null) { target.put("used", System.currentTimeMillis()); all.put(id!!, target) }
+        pending = false
         // The engine gives back the one that goes as it had it last: a renewed token is not missed.
         val left = swap(to)
-        if (left != null && id(left).isNotEmpty()) saved.write(JSONObject(saved.read().toString()).put(id(left), JSONObject(left.toString())))
+        val leftId = left?.let { savedId(it) }.orEmpty()
+        if (left != null && leftId.isNotEmpty()) { val e = JSONObject(left.toString()); all.writeEntry(leftId, e) }
+        saved.write(all)
         if (was.isNotEmpty() && inUse.isFile) inUse.copyTo(games(was), overwrite = true)
         inUse.delete()
-        if (id != null && games(id).isFile) games(id).copyTo(inUse, overwrite = true)
+        if (target != null && id != null && games(id).isFile) games(id).copyTo(inUse, overwrite = true)
         generation++
         Shelf.switched(StoreId.STEAM)
+    }
+
+    /** Keeps an engine sign-in in the saved list, with what the app knows of the account. */
+    private fun JSONObject.writeEntry(id: String, entry: JSONObject) {
+        optJSONObject(id)?.let { old -> if (old.has("used") && !entry.has("used")) entry.put("used", old.optLong("used")) }
+        put(id, entry)
+    }
+
+    /** The engine says the account in use is no longer signed in: mark it and switch to another with a sign-in that stands. */
+    @Synchronized internal fun expire(id: String) {
+        if (identity() != id) return
+        val held = busy()
+        val all = JSONObject(saved.read().toString())
+        val old = all.optJSONObject(id)
+        all.put(id, (old?.let { JSONObject(it.toString()) } ?: JSONObject().put("id", id).put("name", kept().optString("name"))).put("token", "").put("expired", true))
+        saved.write(all)
+        generation++
+        Shelf.forgetSteam()
+        if (held) { pending = true; return }
+        finishExpired(id)
+    }
+
+    private fun finishExpired(id: String) {
+        val next = best(id)
+        use(next)
+        if (next == null) Shelf.problems[StoreId.STEAM] = SignedOut(StoreId.STEAM).message ?: ""
+    }
+
+    /** After a download or a game is done: the switch that was kept waiting. Off the main thread. */
+    @Synchronized fun resume(): Boolean {
+        if (!pending || busy()) return false
+        pending = false
+        val previous = identity()
+        val next = best(previous)
+        use(next)
+        if (next == null) Shelf.problems[StoreId.STEAM] = SignedOut(StoreId.STEAM).message ?: ""
+        return next != null
     }
 
     /** Forgets one account; the one in use is signed out. */
@@ -88,6 +172,11 @@ object SteamAccounts {
         all.remove(id)
         saved.write(all)
         games(id).delete()
+        if (identity() == id && current().isEmpty()) {
+            // The engine still holds the empty token of this expired account: let it go too.
+            pending = false
+            runCatching { swap(JSONObject()) }
+        }
     }
 
     private fun has(list: File, app: String) = runCatching { JSONArray(list.readText()).let { all -> (0 until all.length()).any { all.getJSONObject(it).optString("app") == app } } }.getOrDefault(false)
@@ -122,7 +211,7 @@ object SteamAccounts {
         val have = Shelf.owned[StoreId.STEAM].orEmpty()
         if (have.any { it.app == app }) return null
         val mine = current()
-        val others = list().filter { it.id != mine }
+        val others = list().filter { it.id != mine && !it.expired }
         others.firstOrNull { has(games(it.id), app) }?.let { return Borrow(it) }
         // "Nobody has it" only when the list in use is known, or nobody is signed in though accounts are kept.
         return if (if (mine.isEmpty()) others.isNotEmpty() else have.isNotEmpty()) Borrow(null) else null

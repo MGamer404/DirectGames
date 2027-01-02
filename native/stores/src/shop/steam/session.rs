@@ -16,7 +16,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const ANSWER: Duration = Duration::from_secs(25);
 /// EResults after which the kept sign-in is worth nothing: wrong, expired, revoked, refused.
-const DEAD: [i32; 6] = [5, 15, 18, 26, 27, 65];
+const DEAD: [i32; 5] = [5, 15, 18, 26, 65];
+/// Steam's answer that the token itself has run out: no doubt, no second try.
+const EXPIRED_CODE: i32 = 27;
+/// Answers about a token that is no longer good at all: revoked, expired.
+const REVOKED: [i32; 2] = [26, 27];
 /// Seconds between two such answers before it is believed: after many starts in a row a good sign-in was gone.
 const SURE: u64 = 600;
 /// Too many tries.
@@ -116,7 +120,22 @@ impl Session {
         old
     }
     pub fn signed_in(&self) -> bool { !self.text("token").is_empty() }
+    pub fn expired(&self) -> bool { self.kept("expired").as_bool().unwrap_or(false) }
     pub fn id(&self) -> u64 { self.text("id").parse().unwrap_or(0) }
+
+    /// The kept token says by itself that its time is over.
+    pub fn overdue(&self) -> bool {
+        let token = self.text("token");
+        !token.is_empty() && claims(&token)["exp"].as_u64().is_some_and(|end| end <= now())
+    }
+    /// The kept sign-in is no longer good: its account stays, its token is dropped.
+    pub fn expire(&self) { self.keep(json!({ "token": "", "expired": true, "refused": null })); }
+    /// A token is there and has not run out; else SignedOut (and the token is dropped).
+    pub fn check(&self) -> Res<()> {
+        if self.text("token").is_empty() { return Err(Wrong::SignedOut); }
+        if self.overdue() { self.drop_line(); self.expire(); return Err(Wrong::SignedOut); }
+        Ok(())
+    }
     pub fn social(&self) -> bool { self.kept("social").as_bool().unwrap_or(false) }
 
     // ---- the connection
@@ -162,12 +181,13 @@ impl Session {
 
     /// The signed-in connection; makes one when there is none.
     pub fn line(&self) -> Res<Line> {
-        if let Some(l) = self.up() { return Ok(l); }
+        if let Some(l) = self.up() { self.check()?; return Ok(l); }
         let _one = self.joining.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(l) = self.up() { return Ok(l); }
+        if let Some(l) = self.up() { self.check()?; return Ok(l); }
         if self.aside.load(Ordering::Relaxed) { return Err(says("Steam is in use by the running game")); }
         let (name, token) = (self.text("name"), self.text("token"));
         if token.is_empty() { return Err(Wrong::SignedOut); }
+        if self.overdue() { self.drop_line(); self.expire(); return Err(Wrong::SignedOut); }
         self.drop_line();
         let stop = AtomicBool::new(false);
         for _ in 0..3 {
@@ -176,15 +196,16 @@ impl Session {
                 Ok(()) => {
                     // The game may have been started meanwhile: its Steam client has the account now.
                     if self.aside.load(Ordering::Relaxed) { self.drop_line(); return Err(says("Steam is in use by the running game")); }
-                    if !self.kept("refused").is_null() { self.keep(json!({ "refused": null })); }
+                    if !self.kept("refused").is_null() || self.expired() { self.keep(json!({ "refused": null, "expired": null })); }
                     return Ok(l);
                 }
                 Err(e) => {
                     l.rt.disconnect();
+                    if e == EXPIRED_CODE { self.expire(); return Err(Wrong::SignedOut); }
                     if DEAD.contains(&e) {
-                        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                        let now = now();
                         match self.kept("refused").as_u64() {
-                            Some(at) if now.saturating_sub(at) >= SURE => { self.keep(json!({ "token": "", "refused": null })); return Err(Wrong::SignedOut); }
+                            Some(at) if now.saturating_sub(at) >= SURE => { self.expire(); return Err(Wrong::SignedOut); }
                             Some(_) => {}
                             None => self.keep(json!({ "refused": now, "why": e })),
                         }
@@ -273,17 +294,27 @@ impl Session {
     pub fn tell(&self, kind: EMsg, body: Vec<u8>) -> Res<()> { let l = self.line()?; l.rt.core().enqueue_proto_message(l.rt.core().build_outbound_proto_message(kind, body, 0)); l.rt.flush_outbound(); Ok(()) }
     pub fn tell_service(&self, name: &str, body: Vec<u8>) -> Res<()> { let l = self.line()?; let id = l.rt.next_job_id(); l.rt.core().enqueue_service_call(l.rt.core().build_authed_service_call(name, id, body)); l.rt.flush_outbound(); Ok(()) }
 
-    /// A new token when the kept one runs out within two weeks.
-    pub fn renew(&self) {
+    /// A new token when the kept one runs out within two weeks. A token Steam says is revoked or expired is dropped.
+    pub fn renew(&self) -> Res<()> {
+        self.check()?;
         let token = self.text("token");
         let end = claims(&token)["exp"].as_u64().unwrap_or(0);
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        if token.is_empty() || end == 0 || end > now + 14 * 86_400 { return; }
+        if end == 0 || end > now() + 14 * 86_400 { return Ok(()); }
         let ask = auth::AccessTokenGenerateForAppRequest { refresh_token: token, steamid: self.id(), renewal_type: auth::EAuthTokenRenewalType::Allow };
-        let Ok(b) = self.service("Authentication.GenerateAccessTokenForApp#1", ask.serialize()) else { return };
-        if let Some(t) = auth::AccessTokenGenerateForAppResponse::deserialize(&b).map(|r| r.refresh_token).filter(|t| !t.is_empty()) { self.keep(json!({ "token": t })); }
+        match self.service_said("Authentication.GenerateAccessTokenForApp#1", true, ask.serialize()) {
+            Ok((1, b)) => {
+                if let Some(t) = auth::AccessTokenGenerateForAppResponse::deserialize(&b).map(|r| r.refresh_token).filter(|t| !t.is_empty()) { self.keep(json!({ "token": t, "expired": null })); }
+                Ok(())
+            }
+            Ok((r, _)) if REVOKED.contains(&r) => { self.drop_line(); self.expire(); Err(Wrong::SignedOut) }
+            Ok(_) => Ok(()),
+            Err(e @ Wrong::SignedOut) => Err(e),
+            Err(_) => Ok(()),
+        }
     }
 }
+
+fn now() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()) }
 
 pub fn refused(result: i32) -> Wrong {
     match result { r if PAUSE.contains(&r) => says("Steam wants a pause. Try again in a few minutes"), 8 | 9 | 42 => says("Steam does not know that"), 15 | 24 => says("Steam does not allow that with this account"), 3 | 16 | 20 | 48 => says("Steam does not answer right now"), r => says(format!("Steam refused ({r})")) }

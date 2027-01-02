@@ -114,7 +114,7 @@ fn finish(s: &Session, l: &Line, mut p: Pending, code: &Code, task: &dyn Task) -
         s.keep(json!({ "persona": "" }));
         s.enter(l, &name, &a.refresh_token, id, task.stop()).map_err(|r| if r == 0 { says("Steam does not answer") } else { no(r) })?;
         let id = if id > 0 { id } else { l.rt.core().steam_id() };
-        let mut keep = json!({ "name": name, "id": id.to_string(), "token": a.refresh_token, "refused": null });
+        let mut keep = json!({ "name": name, "id": id.to_string(), "token": a.refresh_token, "refused": null, "expired": null });
         if !a.new_guard_data.is_empty() { keep["guard"] = json!(a.new_guard_data); }
         s.keep(keep);
         return Ok(json!({ "account": name }));

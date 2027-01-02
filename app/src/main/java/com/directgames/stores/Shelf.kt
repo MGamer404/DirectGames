@@ -44,6 +44,11 @@ object Shelf {
             if (!File(Paths.files, "stores/${s.id.name.lowercase()}.vault").isFile) continue
             s.account?.let { accounts[s.id] = it }
             owned[s.id] = runCatching { JSONArray(file(s.id).readText()).objects().map { Owned(s.id, it) } }.getOrDefault(emptyList())
+            // A Steam sign-in that ran out while the app was closed: mark it and switch to another.
+            if (s.id == StoreId.STEAM && accounts[StoreId.STEAM] == null) {
+                val gone = SteamAccounts.expiredIdentity()
+                if (gone.isNotEmpty()) SteamAccounts.expire(gone)
+            }
         }
         opened = true
     }
@@ -99,7 +104,7 @@ object Shelf {
                 }
             }
         } catch (e: SignedOut) {
-            synchronized(SteamAccounts) { if (SteamAccounts.generation == at && SteamAccounts.current() == who) problems[id] = e.message ?: "" }
+            synchronized(SteamAccounts) { if (SteamAccounts.generation == at && SteamAccounts.identity() == who) SteamAccounts.expire(who) }
         } catch (e: Exception) {
             synchronized(SteamAccounts) {
                 if (SteamAccounts.generation == at && SteamAccounts.current() == who) { problems[id] = e.message ?: "No connection"; failed += id }
@@ -108,9 +113,17 @@ object Shelf {
     }
 
     fun signedIn(id: StoreId) {
-        if (id == StoreId.STEAM) synchronized(SteamAccounts) { SteamAccounts.remember(); SteamAccounts.changed() }
+        if (id == StoreId.STEAM) synchronized(SteamAccounts) { SteamAccounts.remember(touch = true); SteamAccounts.changed() }
         store(id).account?.let { accounts[id] = it }
         refresh(id)
+    }
+
+    /** The account in use has run out of sign-in: nobody is signed in on the shelf any more. */
+    internal fun forgetSteam() {
+        accounts.remove(StoreId.STEAM)
+        owned.remove(StoreId.STEAM)
+        steam = null
+        file(StoreId.STEAM).delete()
     }
 
     /** Another account is in use, or none: its name and list take the place of the last one's. */
@@ -154,12 +167,18 @@ object Shelf {
     /** Off the main thread. */
     fun connect() {
         if (fixed) return
-        if (StoreId.STEAM !in accounts) { steam = null; return }
+        if (StoreId.STEAM !in accounts) {
+            if (!SteamAccounts.resume()) { steam = null; return }
+        }
         val s = store(StoreId.STEAM)
-        val now = runCatching { s.ask("status") as? String }.getOrNull()
+        val (who, at) = synchronized(SteamAccounts) { SteamAccounts.identity() to SteamAccounts.generation }
+        fun expired() = synchronized(SteamAccounts) {
+            if (SteamAccounts.generation == at && who.isNotEmpty() && SteamAccounts.identity() == who) SteamAccounts.expire(who)
+        }
+        val now = try { s.ask("status") as? String } catch (e: SignedOut) { steam = null; expired(); return } catch (e: Exception) { null }
         if (now != "offline") { steam = now; return }
         steam = "connecting"
-        steam = runCatching { s.ask("connect") as? String }.getOrNull() ?: "offline"
+        steam = try { s.ask("connect") as? String } catch (e: SignedOut) { steam = null; expired(); return } catch (e: Exception) { null } ?: "offline"
     }
 
     // ---- pictures

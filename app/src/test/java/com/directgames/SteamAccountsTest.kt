@@ -2,7 +2,9 @@ package com.directgames
 
 import androidx.test.core.app.ApplicationProvider
 import com.directgames.core.Paths
+import com.directgames.stores.Downloads
 import com.directgames.stores.Shelf
+import com.directgames.stores.SignedOut
 import com.directgames.stores.SteamAccounts
 import com.directgames.stores.StoreId
 import com.directgames.stores.StoreProblem
@@ -10,6 +12,7 @@ import com.directgames.stores.Vault
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -106,5 +109,80 @@ class SteamAccountsTest {
         release.countDown(); t.join(5000)
         assertEquals(null, Shelf.problems[StoreId.STEAM])
         assertEquals(listOf("Beta"), Shelf.owned[StoreId.STEAM]?.map { it.title })
+    }
+
+    @Test fun `an expired sign-in is marked and the most recently used other account takes over`() {
+        SteamAccounts.saved.write(JSONObject("""
+            {"1":{"id":"1","token":"a","persona":"First","used":100},
+             "2":{"id":"2","token":"b","persona":"Second","used":300},
+             "3":{"id":"3","persona":"Third","used":500,"expired":true}}
+        """))
+        Shelf.fetch = {
+            // What the engine keeps once Steam says the token is no longer good.
+            current = JSONObject("""{"id":"1","token":"","expired":true,"name":"firstlogin","persona":"First"}""")
+            throw SignedOut(StoreId.STEAM)
+        }
+        Shelf.refresh(StoreId.STEAM)
+        assertEquals("2", current.optString("id"))
+        assertEquals("Second", Shelf.accounts[StoreId.STEAM])
+        assertEquals(listOf("Beta"), Shelf.owned[StoreId.STEAM]?.map { it.title })
+        assertEquals(listOf("Beta"), titles("steam-games.json"))
+        assertEquals(listOf("Alpha"), titles("steam-games-1.json"))
+        val saved = SteamAccounts.saved.read()
+        assertEquals("", saved.getJSONObject("1").optString("token"))
+        assertTrue(saved.getJSONObject("1").optBoolean("expired"))
+        val first = SteamAccounts.list().first { it.id == "1" }
+        assertTrue(first.expired)
+        assertEquals("firstlogin", first.login)
+        assertEquals(null, Shelf.problems[StoreId.STEAM])
+    }
+
+    @Test fun `while a download holds the account an expired sign-in is marked and the switch waits`() {
+        SteamAccounts.saved.write(JSONObject("""
+            {"1":{"id":"1","token":"a","persona":"First","used":100},
+             "2":{"id":"2","token":"b","persona":"Second","used":300}}
+        """))
+        val item = Downloads.Item(owned("10", "Alpha"), File(Paths.files, "loading"), null, emptyList(), false)
+        item.state = Downloads.State.LOADING
+        Downloads.items.add(item)
+        try {
+            var swaps = 0
+            val real = SteamAccounts.swap
+            SteamAccounts.swap = { swaps++; real(it) }
+            Shelf.fetch = {
+                current = JSONObject("""{"id":"1","token":"","expired":true,"persona":"First"}""")
+                throw SignedOut(StoreId.STEAM)
+            }
+            Shelf.refresh(StoreId.STEAM)
+            assertEquals(0, swaps)
+            assertEquals(null, Shelf.accounts[StoreId.STEAM])
+            assertTrue(SteamAccounts.saved.read().getJSONObject("1").optBoolean("expired"))
+            assertFalse(games("steam-games.json").exists())
+            assertEquals(listOf("Alpha"), titles("steam-games-1.json"))
+            assertFalse(SteamAccounts.resume())
+            item.state = Downloads.State.DONE
+            assertTrue(SteamAccounts.resume())
+            assertEquals("2", current.optString("id"))
+            assertEquals("Second", Shelf.accounts[StoreId.STEAM])
+        } finally { Downloads.items.remove(item) }
+    }
+
+    @Test fun `with no other sign-in that stands the expired account is only marked`() {
+        SteamAccounts.saved.write(JSONObject("""
+            {"1":{"id":"1","token":"a","persona":"First","used":100},
+             "2":{"id":"2","persona":"Second","used":500,"expired":true}}
+        """))
+        Shelf.fetch = {
+            current = JSONObject("""{"id":"1","token":"","expired":true,"persona":"First"}""")
+            throw SignedOut(StoreId.STEAM)
+        }
+        Shelf.refresh(StoreId.STEAM)
+        assertEquals("", current.optString("id"))
+        assertEquals(null, Shelf.accounts[StoreId.STEAM])
+        assertEquals(null, Shelf.owned[StoreId.STEAM])
+        assertFalse(games("steam-games.json").exists())
+        assertEquals(listOf("Alpha"), titles("steam-games-1.json"))
+        assertEquals("Sign in to Steam again", Shelf.problems[StoreId.STEAM])
+        assertEquals(listOf("1", "2"), SteamAccounts.list().filter { it.expired }.map { it.id })
     }
 }
