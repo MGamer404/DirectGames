@@ -318,7 +318,7 @@ class MacScreen : PlayScreen() {
 
     private fun route() {
         val g = game ?: return
-        val l = g.look
+        val l = g.look.general()
         val hz = second.display?.refreshRate ?: 60f
         val shown = shown
         runCatching { worker.execute { synchronized(way) {

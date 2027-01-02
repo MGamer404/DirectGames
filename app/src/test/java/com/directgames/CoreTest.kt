@@ -1908,6 +1908,15 @@ class CoreTest {
         for (l in listOf(Look(made = Look.WFG), Look(scaling = 3), Look(sharpen = 25), Look(deband = 50), Look(crt = true), Look(gamma = 90), Look(saturation = 120))) assertFalse("$l", l.idle)
     }
 
+    @Test fun `a game's own upscaler choice is kept, Off too`() {
+        val off = Look(own = true)
+        assertTrue(off.idle)
+        assertEquals(off, Look.from(off.toJson()))
+        assertEquals(off, off.general())
+        // Chosen before there was such a mark.
+        assertEquals(Look(scaling = 4), Look(scaling = 4).general())
+    }
+
     @Test fun `why a game did not start`() {
         val up = "esync: up and running.\n"; val deaf = "0104:err:direct:unix_init the DirectGames app does not answer\n"; val usual = "The game ended before it showed a picture"
         val ea = temp.newFolder("bf1").also { File(it, "EAAntiCheat.GameServiceLauncher.exe").writeText("x") }

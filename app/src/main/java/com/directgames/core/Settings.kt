@@ -57,6 +57,14 @@ object Settings {
         get() = data.optInt("limit")
         set(v) = set("limit", v)
 
+    /** The upscaler, and its sharpness, of every game that has none of its own ([Look.general]). */
+    var upscaler: Int
+        get() = data.optInt("upscaler").takeIf { it in Look.SCALING } ?: 0
+        set(v) = set("upscaler", v)
+    var sharpness: Int
+        get() = data.optInt("sharpness", Look().sharpness)
+        set(v) = set("sharpness", v)
+
     /** Environment variables for every game; a game's own come after them. */
     var variables: String
         get() = data.optString("variables")

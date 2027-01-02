@@ -213,7 +213,7 @@ class StreamActivity : PlayScreen(), Stream.Told {
     private fun attach(s: Stream) = synchronized(way) { s.screen(lens ?: surface?.takeIf { it.isValid }) }
 
     private fun route() {
-        val l = look
+        val l = look.general()
         val shown = if (l.making) (if (fps in 1f..45f) 30 else 60) * l.times else 0
         val rates = modes.map { it.refreshRate }
         val want = if (shown > 0) modes.firstOrNull { it.refreshRate == Pace.refresh(shown, rates) }?.modeId ?: 0 else 0
