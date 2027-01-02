@@ -206,7 +206,7 @@ class MenuTest {
             // Other lines say "Off" too; the open list's comes first.
             rule.onAllNodesWithText("Off")[0].performClick(); rule.waitForIdle()
             assertEquals(0 to true, look.general().scaling to look.own)
-            tap("Upscaling"); tap("As in Settings")
+            tap("Upscaling"); tap("As in the app")
             assertEquals(Look(), look)
             tap("Sharpness"); tap("25 %")
             assertEquals(Look(scaling = 8, sharpness = 25, own = true), look)

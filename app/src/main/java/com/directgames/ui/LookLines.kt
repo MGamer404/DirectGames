@@ -99,7 +99,7 @@ fun PictureLines(shape: Int?, look: Look, setShape: (Int) -> Unit, asSettings: B
     if (shape != null) Pick("Shape", named(GameEntry.SHAPES), shape) { setShape(it) }
     val shown = look.general()
     // A game's options can give it back to Settings.
-    val back = if (asSettings && Settings.xmb) listOf(Option("As in Settings", -1, Look.SCALING[Settings.upscaler])) else emptyList()
+    val back = if (asSettings && Settings.xmb) listOf(Option("As in the app", -1, Look.SCALING[Settings.upscaler])) else emptyList()
     val follows = back.isNotEmpty() && !look.own && look.scaling == 0 && look.sharpness == Look().sharpness
     Pick("Upscaling", back + Look.SCALING.map { (id, name) -> Option(name, id) }, if (follows) -1 else shown.scaling) {
         set(if (it == -1) look.copy(scaling = 0, sharpness = Look().sharpness, own = false) else look.copy(scaling = it, sharpness = shown.sharpness, own = true))
