@@ -1,6 +1,7 @@
 package com.directgames.ui
 
 import android.annotation.SuppressLint
+import com.directgames.core.Nexus
 import com.directgames.core.MacImage
 import com.directgames.core.Words
 import android.webkit.CookieManager
@@ -123,7 +124,7 @@ fun StoresPage(activity: MainActivity, onGames: (StoreId) -> Unit) {
                 if (s == StoreId.STEAM && account != null) Cog { connection = true }
             }
         }
-        NexusRow { nexus = true }
+        if (Nexus.shown) NexusRow { nexus = true }
     }
     if (nexus) NexusAccount(activity) { nexus = false }
     friends?.let { FriendsSheet(it) { friends = null } }

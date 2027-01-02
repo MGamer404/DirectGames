@@ -37,7 +37,7 @@ internal fun ModsSheet(activity: MainActivity, game: GameEntry, onClose: () -> U
     var tab by remember { mutableIntStateOf(0) }
     var version by remember { mutableIntStateOf(0) }
     var seen by remember { mutableStateOf<ModsSeen?>(null) }
-    LaunchedEffect(version) { exe = withContext(Dispatchers.IO) { Mods.program(File(game.exe)) }; seen = withContext(Dispatchers.IO) { Nexus.load(activity); val a = runCatching { Mods.added(exe) }.getOrDefault(emptyList()); ModsSeen(runCatching { Mods.loose(exe) }.getOrDefault(emptyList()), a, runCatching { Mods.used(exe) }.getOrDefault(false)) } }
+    LaunchedEffect(version) { exe = withContext(Dispatchers.IO) { Mods.program(File(game.exe)) }; seen = withContext(Dispatchers.IO) { if (Nexus.shown) Nexus.load(activity); val a = runCatching { Mods.added(exe) }.getOrDefault(emptyList()); ModsSeen(runCatching { Mods.loose(exe) }.getOrDefault(emptyList()), a, runCatching { Mods.used(exe) }.getOrDefault(false)) } }
     var busy by remember { mutableStateOf<String?>(null) }
     var part by remember { mutableStateOf<Float?>(null) }
     val stop = remember { java.util.concurrent.atomic.AtomicBoolean() }
@@ -58,7 +58,7 @@ internal fun ModsSheet(activity: MainActivity, game: GameEntry, onClose: () -> U
     }
     // What is newer at Nexus Mods, asked once.
     val newer = remember { mutableStateMapOf<Int, Pair<Nexus.Mod, Nexus.Pack>?>() }
-    LaunchedEffect(seen) { for (a in seen?.added.orEmpty()) { val f = a.nexus?.optInt("file") ?: continue; if (f !in newer) newer[f] = withContext(Dispatchers.IO) { runCatching { Nexus.newer(a) }.getOrNull() } } }
+    LaunchedEffect(seen) { if (Nexus.shown) for (a in seen?.added.orEmpty()) { val f = a.nexus?.optInt("file") ?: continue; if (f !in newer) newer[f] = withContext(Dispatchers.IO) { runCatching { Nexus.newer(a) }.getOrNull() } } }
     fun newer(a: Mods.Added) = a.nexus?.let { newer[it.optInt("file")] }
 
     val look = remember { NexusLook() }
@@ -82,7 +82,7 @@ internal fun ModsSheet(activity: MainActivity, game: GameEntry, onClose: () -> U
     val wanted = want
     when {
         going != null -> Sheet(going, {}, bottom = { if ((part ?: 1f) < 1f) PillButton("Stop") { stop.set(true) } }) { val p = part; if (p != null && p < 1f) LinearProgressIndicator({ p }, Modifier.fillMaxWidth().padding(16.dp)) else LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)) }
-        picking -> FilePicker("Add a mod", { picking = false }, folder = false, accept = { it.extension.lowercase() in Mods.kinds }) { f -> picking = false; run("Adding the mod") { Mods.add(exe, f) } }
+        picking -> FilePicker("Add a mod", { picking = false }, folder = false, accept = Mods::fits) { f -> picking = false; run("Adding the mod") { Mods.add(exe, f) } }
         leaving != null -> Sheet(Words.of("Remove {}?", leaving.name), { out = null }, bottom = {
             PillButton("Keep") { out = null }
             PillButton("Remove", main = true) { out = null; run("Removing the mod") { Mods.remove(exe, leaving) } }
@@ -98,7 +98,7 @@ internal fun ModsSheet(activity: MainActivity, game: GameEntry, onClose: () -> U
         searching -> TextSheet("Search", look.search, { searching = false }) { look.search = it.trim(); searching = false }
         choosing -> NexusGameSheet(game.title ?: game.name, { choosing = false }) { g -> choosing = false; keep { it.copy(nexus = "$g") }; look.game = g; look.known = true }
         look.mod != null && look.game != null -> NexusModSheet(look.game!!, look.mod!!, seen?.added.orEmpty(), { look.mod = null }, { look.mod = it }) { p -> old = null; want = Triple(look.game!!, look.mod!!, p) }
-        else -> Sheet("Mods", onClose, tabs = listOf("Installed", Nexus.TITLE), tab = tab, onTab = { tab = it }, part = seen != null, width = 640.dp, bottom = if (tab == 0) ({ PillButton("Add", main = true) { files { picking = true } } }) else null) {
+        else -> Sheet("Mods", onClose, tabs = if (Nexus.shown) listOf("Installed", Nexus.TITLE) else emptyList(), tab = tab, onTab = { tab = it }, part = seen != null, width = 640.dp, bottom = if (tab == 0) ({ PillButton("Add", main = true) { files { picking = true } } }) else null) {
             val s = seen ?: return@Sheet
             if (tab == 1) { NexusLines(look, game, s.added, { searching = true }, { choosing = true }); return@Sheet }
             if (s.loose.isNotEmpty() || s.added.isNotEmpty()) {

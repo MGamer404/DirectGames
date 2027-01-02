@@ -66,12 +66,12 @@ Some phones give full speed only to games and test programs they know by name. T
 
 ## 🆕 What's new in 0.9.1
 
-- Nexus Mods in the app: find a mod for your game and install it, with a free account, too
-- Every mod has a switch, and removing one brings the game's own files back
 - Add mods from .zip, .7z and .rar files; each file finds its place by itself
+- Every mod has a switch, and removing one brings the game's own files back
 - What a mod needs from Windows is fetched by itself, such as Microsoft's DirectX files
 - 32-bit games no longer close on Huawei devices with a Maleoon chip
 - Super Street Fighter IV gets past its opening film
+- Logs you share hold even less about you
 
 All of it: [release 0.9.1](https://github.com/The412Banner/DirectGames/releases/tag/v0.9.1). Earlier versions are under [Releases](https://github.com/The412Banner/DirectGames/releases).
 
@@ -86,7 +86,7 @@ All of it: [release 0.9.1](https://github.com/The412Banner/DirectGames/releases/
 | ![Two screens](docs/screenshots/two-screens.jpg)<br>A second screen beside the game: the numbers, or the menu | ![Held upright](docs/screenshots/upright.jpg)<br>Held upright: a Sega game, and a Windows program with a controller or a touchpad |
 | ![Halo Infinite](docs/screenshots/halo.jpg)<br>Halo Infinite, the start of an online match | ![Storage](docs/screenshots/storage.jpg)<br>Storage: every game with its size and place |
 | ![Servers](docs/screenshots/servers.jpg)<br>Servers that players run, for Counter-Strike: Global Offensive | ![Counter-Strike: Global Offensive](docs/screenshots/csgo.jpg)<br>Counter-Strike: Global Offensive, a match joined from that list |
-| ![Nexus Mods](docs/screenshots/nexus.jpg)<br>Mods for a game from Nexus Mods, inside the app | ![Grand Theft Auto IV with a mod](docs/screenshots/gta4-mod.jpg)<br>Grand Theft Auto IV with Fusion Fix, installed there |
+| ![Mods](docs/screenshots/mods.jpg)<br>A mod in a game's options, with its switch | ![Grand Theft Auto IV with a mod](docs/screenshots/gta4-mod.jpg)<br>Grand Theft Auto IV with the mod Fusion Fix |
 | ![An Xbox game](docs/screenshots/xbox-game.jpg)<br>A Game About Digging A Hole Together, installed from the Xbox list | ![F1 2020](docs/screenshots/f1.jpg)<br>F1 2020, its opening film |
 | ![GTA Online](docs/screenshots/gta-online.jpg)<br>GTA Online with the HUD on top | [![Rocket League, video](docs/screenshots/rocket-league-video.jpg)](https://youtu.be/oOa3WpRc6QQ)<br>Rocket League, online with Easy Anti-Cheat ([video](https://youtu.be/oOa3WpRc6QQ)) |
 
@@ -125,7 +125,7 @@ All of it: [release 0.9.1](https://github.com/The412Banner/DirectGames/releases/
 - **GOG games online without GOG Galaxy.** A small helper answers the game in Galaxy's place, with the sign-in you already have in the app. In DOOM + DOOM II it took 26 MB of memory, against about 2.8 GB for the Galaxy client.
 - **No containers to manage.** Pick a game and play. Every game gets its own small Windows folder by itself, about 5 MB, because Wine and the other large files are stored once and shared.
 - **Five stores in one library:** Steam, Epic Games, GOG, Amazon Games and Xbox, next to games you add yourself.
-- **Mods.** A game's options have a page for them: look through Nexus Mods and install one from there, with your own account, free or not, or add a .zip, .7z or .rar. Each file finds its folder, each mod has a switch, and removing one brings the game's own files back.
+- **Mods.** A game's options have a page for them: add a .zip, .7z or .rar you downloaded, for example from Nexus Mods. Each file finds its folder, each mod has a switch, and removing one brings the game's own files back.
 - **Xbox games, installed or streamed.** PC games of your account and of Game Pass install to the phone or the SD card and start signed in, with your saves. Games that Microsoft streams to your account have a Stream button, some of them console games that cannot be installed. No browser and no other app are needed, and streams have the same menu, HUD, upscaling and frame generation as installed games.
 - **EA and Ubisoft games without their apps.** DirectGames answers a game in the place of the EA app or Ubisoft Connect, with your own account there. For Ubisoft games it needs 9 MB of files instead of the whole program. Games you added yourself start without asking for a login; a switch in their options brings it back.
 - **Grand Theft Auto V without the Rockstar Games Launcher, also online.** Rockstar's 64-bit games from Steam get the sign-in of your own Rockstar account from DirectGames, and need internet at the start. Grand Theft Auto V asks for Story Mode or GTA Online.
@@ -181,7 +181,7 @@ Tap a line to open it.
 - Achievements that EA's games report are shown and unlocked at Steam
 - Recomps (experimental): Android ports of PC games from the catalogs of Recompa and Decomp Buddy, with what is known to work in each; the files come from a game you have installed or from your store
 - Mac games stand in the same library, with the same menu, HUD, controls, upscaling and backups (Android 12 and newer, Adreno 7xx and 8xx). A game's page says whether there is a Mac version, and you choose Windows or Mac when installing; games for 32-bit Macs cannot run. A .dmg is unpacked with percentage and pause, and a game that is unpacked already is added from its folder
-- Mods (Options > Mods): those from Nexus Mods with pictures, search, what each needs and word of a newer version; your own archives; and files that were there already, such as dinput8.dll, ReShade or .asi plugins, each with a switch and one for all. Mods with an installer of their own cannot be installed yet
+- Mods (Options > Mods): archives you add (.zip, .7z, .rar), and files that were there already, such as dinput8.dll, ReShade or .asi plugins, each with a switch and one for all. Mods with an installer of their own cannot be installed yet
 - Installers, mod loaders beside a game, which see the same folder path as on a PC, and a Windows desktop for when you need one
 - What a game expects to find in Windows is fetched by itself at its first start, once for all games: Microsoft's DirectX and Visual C++ files, .NET and XNA, ICU for launchers such as the one of Albion Online, and NVIDIA PhysX for older games. What a game's mods ask for counts as well. If a game closes because something is missing, the app fetches it, starts the game once more and remembers it. Arial, Times New Roman and Courier New are there from the start, as the free Liberation fonts. A game's options > Windows components shows them and switches them on or off
 
@@ -338,7 +338,7 @@ One tap packs them for a bug report, in a game's options (Game > Share log), in 
 **They are cleaned before you can share them.** Every file goes through a scrubber first, with the rules of Bannerlator and DroidDeck. It puts a mark such as `<redacted:token>` in place of:
 
 - sign-in tokens, tickets, session and API keys, passwords and Steam Guard codes
-- account and display names of your stores and of Nexus Mods
+- account and display names of your stores
 - everything behind the `?` of a web link, such as the keys of downloads, and cookies
 - Steam numbers and account numbers (the middle is hidden)
 - mail addresses

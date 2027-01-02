@@ -3,7 +3,12 @@
 Versions: the owner started the count again on 2026-12-23, 9:09 PM EST. After 0.8.3 comes 0.0.1, then 0.0.2, 0.0.3 and so on, one step each time. Android's version code stays at 23 for all of them until a stable release (owner, 9:10 PM EST); it must never go below 23, or the phone refuses the update.
 
 
-## 2027-01-01 8:26 PM EST — Logs: nothing of Nexus Mods in them (release/0.9.1, ON HOLD by the user)
+## 2027-01-01 8:30 PM EST — 0.9.1 with Nexus Mods hidden (owner: "release with Nexus hidden. everything else visible", files from there loaded by hand must work)
+- Why: Nexus Mods allows a personal key only for tests; the app must be registered first. The mail for it is written.
+- Built: Nexus.shown = false (no tab, no row under Stores, nothing asked); the code and a sign-in that is there stay. Mods.add asks the file itself what it is, so a missing or wrong ending does no harm; names such as "Fusion Fix-172-4-0-1-1767200000.zip" become "Fusion Fix 4.0.1" and can be picked without an ending, too.
+- Later: with the ID of Nexus Mods, OAuth + PKCE in place of the key, then Nexus.shown = true. Text and picture of that part: commit before this one.
+
+## 2027-01-01 8:26 PM EST — Logs: nothing of Nexus Mods in them (release/0.9.1)
 - Why: the user wants shared logs cleaned for Nexus Mods like for the stores, and like DroidDeck and Bannerlator.
 - Built: the name and key of the Nexus account are known to the scrubber; everything behind the "?" of a link, cookies, Nexus keys and member pages go; from DroidDeck: values in quotes, network card addresses, serial numbers, account names. Older logs are cleaned again (RULES 3).
 - Check: the new lines tried with Java here; 35,301 lines of real logs from the Odin contain nothing for the new rules, so they stay readable.

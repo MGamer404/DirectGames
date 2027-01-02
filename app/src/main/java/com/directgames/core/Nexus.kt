@@ -41,6 +41,9 @@ object Nexus {
     /** Only tests change it: address, sent text, headers. */
     internal var ask: (String, String?, Map<String, String>) -> String = ::connect
 
+    /** Off until Nexus Mods has registered the app; then nothing of it is shown or asked. Files people load there themselves go in over "Add". */
+    var shown = false; internal set
+
     // ---- who is signed in
 
     private var version = ""

@@ -162,7 +162,17 @@ object Mods {
         return all(exe).filter { it.state == ON || it.state == SWITCHED_OFF }.reversed()
     }
 
-    val kinds = setOf("zip", "7z", "rar", "dll", "asi")
+    private val packs = setOf("zip", "7z", "rar")
+    private val single = setOf("dll", "asi")
+
+    /** How Nexus Mods names its files: name, number of the mod, version, time; the browser adds "(1)". The ending may be missing. */
+    private val loaded = Regex("""^(.+?)-\d{1,7}-(?:(.+)-)?\d{10}(?: ?\(\d+\))?(?:\.(?:zip|7z|rar))?$""", RegexOption.IGNORE_CASE)
+
+    /** Whether [f] can be added, as far as its name tells. */
+    fun fits(f: File) = f.extension.lowercase().let { it in packs || it in single } || loaded.matches(f.name)
+
+    /** What a file is called in the list. */
+    internal fun title(f: File): String = loaded.find(f.name)?.let { m -> (m.groupValues[1].trim() + " " + m.groupValues[2].replace('-', '.')).trim() } ?: if (f.extension.lowercase() in packs) f.nameWithoutExtension else f.name
 
     private fun next(store: File) = File(store, "${(store.listFiles().orEmpty().mapNotNull { it.name.toIntOrNull() }.maxOrNull() ?: 0) + 1}")
 
@@ -178,9 +188,11 @@ object Mods {
         try {
             if (!home.mkdirs()) throw IOException("That did not work")
             val raw = File(home, "raw").apply { mkdirs() }; val own = File(home, "files")
-            val packed = from.extension.lowercase() in setOf("zip", "7z", "rar")
+            // The file itself is asked, because its name may end in something else or in nothing.
+            val kind = if (from.extension.lowercase() in single) null else Nexus.kind(from) ?: throw Plainly(NOT_READ)
+            val packed = kind != null
             if (top.usableSpace < from.length() * (if (packed) 2 else 1) + SPARE) throw Plainly("Not enough space")
-            if (packed) unpack(from, raw) else from.copyTo(File(raw, from.name))
+            if (kind != null) unpack(from, raw, kind) else from.copyTo(File(raw, from.name))
             val there = raw.walkTopDown().filter { it.isFile }.map { it.relativeTo(raw).path }.toList()
             if (there.any { it.lowercase().endsWith("fomod/moduleconfig.xml") }) throw Plainly("This mod comes with an installer of its own, which cannot run here yet")
             val (up, to) = places(there, exe) ?: throw Plainly(NOT_READ)
@@ -194,7 +206,7 @@ object Mods {
             }
             for ((p, f) in files) File(own, p).let { it.parentFile!!.mkdirs(); rename(f, it) }
             Wipe.folder(raw, home)
-            val a = Added(name ?: if (packed) from.nameWithoutExtension else from.name, home, up, base, files.keys.toList(), emptySet(), emptyList(), NEW, false, nexus)
+            val a = Added(name ?: title(from), home, up, base, files.keys.toList(), emptySet(), emptyList(), NEW, false, nexus)
             put(a, NEW)
             read(home, exe)!!.write(state = ON)
         } catch (e: Exception) {
@@ -287,8 +299,8 @@ object Mods {
         return path.split('/').joinToString("/") { n -> (d.takeIf { it.isDirectory }?.at(n)?.name ?: n).also { d = File(d, it) } }
     }
 
-    private fun unpack(from: File, to: File) {
-        if (from.extension.equals("zip", true).not()) {
+    private fun unpack(from: File, to: File, kind: String) {
+        if (kind != "zip") {
             try { Seven.all(from.path, to.path) } catch (e: IOException) { throw if (e.message == LOCKED) Plainly(LOCKED) else if ("os error 28" in e.message.orEmpty()) Plainly("Not enough space") else Plainly(NOT_READ, e) }
             return
         }

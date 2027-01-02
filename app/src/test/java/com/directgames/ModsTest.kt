@@ -171,6 +171,18 @@ class ModsTest {
         assertThrows(IOException::class.java) { Mods.add(exe, zip("f", "fomod/ModuleConfig.xml" to "<x/>", "a.txt" to "1")) }; assertEquals(emptyList<Mods.Added>(), Mods.added(exe))
     }
 
+    @Test fun `files loaded from Nexus Mods by hand`() {
+        for ((n, t) in listOf("Fusion Fix-172-4-0-1-1767200000.zip" to "Fusion Fix 4.0.1", "Fusion Fix-172-4-0-1-1767200000" to "Fusion Fix 4.0.1", "Carbon - Redux-12-v2-1700000000 (1).7z" to "Carbon - Redux v2", "HD-7-1700000000.rar" to "HD")) { assertTrue(n, Mods.fits(File(n))); assertEquals(t, Mods.title(File(n))) }
+        for ((n, t) in listOf("My-Mod-2.zip" to "My-Mod-2", "x.asi" to "x.asi", "ReShade.v5.ZIP" to "ReShade.v5")) { assertTrue(n, Mods.fits(File(n))); assertEquals(t, Mods.title(File(n))) }
+        for (n in listOf("setup.exe", "photo-2026-1767200000.jpg", "notes.txt", "movie")) assertFalse(n, Mods.fits(File(n)))
+        // Without an ending, and with a wrong one.
+        for (n in listOf("Redux-12-1-2-1700000000", "Redux-12-1-3-1700000000.rar")) {
+            val before = all(); val f = temp.root.resolve(n); zip("plain", "Redux/scripts/x.asi" to "asi", "Redux/dinput8.dll" to "mod").copyTo(f)
+            Mods.add(exe, f); val a = Mods.added(exe).single(); assertEquals("Redux " + n.substring(9, 12).replace('-', '.'), a.name); assertEquals("asi", File(dir, "scripts/x.asi").readText())
+            Mods.remove(exe, a); assertEquals(before, all())
+        }
+    }
+
     @Test fun `bad files change nothing`() {
         put("a.txt", "own"); val before = all(temp.root.resolve("Games")); val folders = dirs()
         fun refused(f: File) { assertThrows(IOException::class.java) { Mods.add(exe, f) }; assertEquals(before, all(temp.root.resolve("Games"))); assertEquals(folders, dirs()) }
