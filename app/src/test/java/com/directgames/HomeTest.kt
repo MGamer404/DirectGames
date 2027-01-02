@@ -13,10 +13,13 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.directgames.core.*
 import com.directgames.stores.*
+import com.directgames.ui.AppTheme
+import com.directgames.ui.GameOptions
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -602,6 +605,68 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
         } finally { u.found = null; u.done = 0; u.speed = 0 }
     }
 
+    private fun until(text: String) = rule.waitUntil(10_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test fun `mods have their place in a game's options`() {
+        val dir = File(Paths.files.parentFile, "carbon").apply { deleteAll(); mkdirs() }
+        val exe = File(dir, "nfsc.exe").apply { writeText("x") }
+        val g = GameEntry("g9", "Need for Speed Carbon", exe.path, lastPlayed = 9, artDate = Long.MAX_VALUE)
+        scene.onActivity { a -> a.setContent { AppTheme { GameOptions(a, g, {}) { it() } } } }; Library.put(g); rule.waitForIdle()
+        until("None"); rule.onNodeWithText("Mods").performClick(); until("No mods found"); shot("mods-none")
+        rule.onNodeWithText("✕").performClick(); rule.waitForIdle()
+        for (n in listOf("dinput8.dll", "version.dll", "scripts/Widescreen.asi")) File(dir, n).apply { parentFile!!.mkdirs(); writeText("x") }
+        com.directgames.core.Mods.add(exe, File(dir.parentFile, "Carbon HD.zip").also { f -> java.util.zip.ZipOutputStream(f.outputStream()).use { z -> z.putNextEntry(java.util.zip.ZipEntry("tracks/a.bun")); z.write(1) } })
+        rule.onNodeWithText("Mods").performClick(); until("dinput8.dll"); until("Carbon HD"); rule.onNodeWithText("Nexus Mods").assertDoesNotExist()
+        rule.onNodeWithText("version.dll").performScrollTo().performClick(); rule.waitUntil(10_000) { File(dir, "version.dll.off").isFile }; until("Off"); shot("mods")
+        rule.onNodeWithText("Use mods").performScrollTo().performClick(); rule.waitUntil(10_000) { !File(dir, "dinput8.dll").exists() && !File(dir, "scripts/Widescreen.asi").exists() }
+        rule.waitForIdle(); rule.onNodeWithText("Use mods").performScrollTo().performClick(); rule.waitUntil(10_000) { File(dir, "dinput8.dll").isFile && File(dir, "scripts/Widescreen.asi").isFile }; assertFalse(File(dir, "version.dll").exists())
+        rule.onNodeWithText("Carbon HD").performScrollTo().performClick(); until("Use this mod"); shot("mod-added"); rule.onNodeWithText("Remove").performClick(); until("Remove Carbon HD?"); rule.onNodeWithText("Remove").performClick(); rule.waitUntil(10_000) { !File(dir, "tracks").exists() }
+        rule.onNodeWithText("✕").performClick(); until("3 found"); shot("options-mods")
+    }
+
+    private fun File.deleteAll() { listFiles()?.forEach { if (it.isDirectory) it.deleteAll() else it.delete() }; delete() }
+
+    @Test fun `mods of Nexus Mods can be looked through without an account`() {
+        val dir = File(Paths.files.parentFile, "carbon").apply { deleteAll(); mkdirs() }
+        val g = GameEntry("g9", "Need for Speed Carbon", File(dir, "nfsc.exe").apply { writeText("x") }.path, lastPlayed = 9, artDate = Long.MAX_VALUE)
+        val asked = java.util.Collections.synchronizedList(ArrayList<String>()); val before = Nexus.ask
+        fun mod(i: Int, n: String) = """{"modId":$i,"name":"$n","summary":"Widescreen, new textures and a longer view.","author":"Somebody","version":"1.$i","downloads":${i * 12345},"endorsements":${i * 321},"thumbnailUrl":null,"pictureUrl":null,"updatedAt":"2026-12-0${i}T10:00:00Z"}"""
+        Nexus.shown = true
+        Nexus.ask = { url, text, _ ->
+            val t = text.orEmpty(); asked += "$url $t"
+            if ("games(" in t) """{"data":{"games":{"nodes":[{"id":3972,"name":"Need for Speed: Carbon","domainName":"needforspeedcarbon","modCount":55}]}}}"""
+            else if ("modFiles" in t) """{"data":{"modFiles":[{"fileId":7,"name":"Redux full","version":"3.0","category":"MAIN","sizeInBytes":"734003200","date":1700000000,"description":"Everything","uri":"redux.7z"},{"fileId":6,"name":"Old","version":"2","category":"OLD_VERSION","sizeInBytes":"1","date":1,"description":"","uri":"o.zip"}],"mod":{"description":"[b]Redux[/b]<br />All &amp; more","modRequirements":{"nexusRequirements":{"nodes":[{"modId":"2","modName":"Mod Menu","gameId":"3972","notes":"","externalRequirement":false}]}}}}}"""
+            else """{"data":{"mods":{"totalCount":3,"nodes":[${mod(1, "Need for Speed Carbon Redux")},${mod(2, "Mod Menu")}]}}}"""
+        }
+        try {
+            Library.put(g); scene.onActivity { a -> a.setContent { AppTheme { GameOptions(a, g, {}) { it() } } } }; rule.waitForIdle()
+            rule.onNodeWithText("Mods").performClick(); until("No mods found"); rule.onNodeWithText("Nexus Mods").performClick(); until("Need for Speed Carbon Redux"); shot("nexus")
+            rule.onNodeWithText("Need for Speed: Carbon").assertExists(); rule.onNodeWithText("More").assertExists(); assertTrue(asked.none { "adultContent\":[{\"value\":false" !in it && "mods(filter" in it })
+            rule.onNodeWithText("Need for Speed Carbon Redux").performClick(); until("Redux full 3.0"); shot("nexus-mod"); rule.onNodeWithText("Mod Menu").assertExists(); rule.onNodeWithText("Redux\nAll & more").assertExists(); rule.onAllNodesWithText("Old", substring = true).assertCountEquals(0)
+        } finally { Nexus.ask = before; Nexus.shown = false }
+    }
+
+    @Test fun `a search without a result leads back to the games`() {
+        fun search(t: String) { rule.onAllNodesWithContentDescription("Search").onFirst().performClick(); rule.waitForIdle(); rule.onNode(hasSetTextAction()).performTextReplacement(t); rule.onNodeWithText("Done").performClick(); rule.waitForIdle() }
+        search("need for speed"); shot("nothing-found")
+        rule.onNodeWithText("Nothing found for “need for speed”").assertIsDisplayed(); rule.onNodeWithText("Search all my stores").assertDoesNotExist()
+        rule.onNodeWithText("Show all games").performClick(); rule.waitForIdle(); rule.onNodeWithText("Show all games").assertDoesNotExist(); rule.onAllNodesWithText("DiRT Showdown").onFirst().assertExists()
+        // Among the installed ones only; the stores have it.
+        rule.onNodeWithText("Installed").performClick(); rule.waitForIdle(); search("brawl"); shot("nothing-found-installed")
+        rule.onNodeWithText("Search all my stores").performClick(); rule.waitForIdle(); rule.onAllNodesWithText("Brawlhalla").onFirst().assertExists()
+    }
+
+    @Test fun `a new driver says so for seven seconds`() {
+        val r = com.directgames.core.Recommended
+        try {
+            r.news = "Banners B"; rule.waitForIdle(); rule.onNodeWithText("Driver updated").assertIsDisplayed(); shot("driver-updated")
+            rule.mainClock.advanceTimeBy(6_000); rule.waitForIdle(); rule.onNodeWithText("Driver updated").assertIsDisplayed()
+            rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle(); rule.onNodeWithText("Driver updated").assertDoesNotExist(); assertNull(r.news)
+            // A tap takes it away at once.
+            r.news = "Banners C"; rule.waitForIdle(); rule.onNodeWithText("Driver updated").performClick(); rule.waitForIdle(); rule.onNodeWithText("Driver updated").assertDoesNotExist()
+        } finally { r.news = null }
+    }
+
     @Test fun `the cog beside Steam opens its servers`() {
         SteamServers.pretend = true
         SteamServers.take(JSONObject("""{"chosen":"","fastest":{"id":"fra1","ms":38},"places":[{"id":"iad1","country":"US","city":"Virginia"},{"id":"fra1","country":"DE","city":"Frankfurt"},{"id":"lhr1","country":"GB","city":"London"},{"id":"sgp1","country":"SG","city":"Singapore"},{"id":"dxb1","country":"AE","city":"Dubai"},{"id":"tyo1","country":"JP","city":"Tokyo"},{"id":"lim1","country":"PE","city":"Lima"}]}"""))
@@ -963,14 +1028,14 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
     }
 
     @Test fun `the translator has two tabs`() {
-        for ((t, n, f) in listOf(Triple("fex", "FEX 2612", "libarm64ecfex"), Triple("fex", "Box64EC 0.4.5", "box64ec"), Triple("fex", "Cross86 0.1.0", "libarm64ecfex"), Triple("box64", "Box64 0.4.4", "wowbox64")))
+        for ((t, n, f) in listOf(Triple("fex", "FEX 2612", "libarm64ecfex"), Triple("fex", "Box64EC 0.4.5", "box64ec"), Triple("fex", "Cross86 0.1.0", "libarm64ecfex"), Triple("box64", "WowBox64 0.4.6", "wowbox64")))
             File(Paths.components, "$t/$n/system32/$f.dll").apply { parentFile!!.mkdirs(); writeText("x"); File(parentFile!!.parentFile, "part.json").writeText("""{"name":"$n","ours":true}""") }
         rule.onAllNodesWithText("Settings").onFirst().performClick(); rule.waitForIdle()
         rule.onNodeWithText("Components").performClick(); rule.waitForIdle()
         rule.onNodeWithText("PC code translator").performScrollTo().performClick(); rule.waitForIdle(); shot("translator")
         rule.onNodeWithText("Cross86 0.1.0").performScrollTo().performClick(); rule.waitForIdle()
         assertEquals("Cross86 0.1.0", Settings.part(PartType.FEX))
-        rule.onNodeWithText("Box64").performClick(); rule.waitForIdle(); shot("translator-box64")
+        rule.onNodeWithText("WowBox64").performClick(); rule.waitForIdle(); shot("translator-wowbox64")
         rule.onNodeWithText("Use for 32-bit games").performClick(); rule.waitForIdle()
         assertEquals(true, Settings.boxed)
         Settings.boxed = false; Settings.setPart(PartType.FEX, null)

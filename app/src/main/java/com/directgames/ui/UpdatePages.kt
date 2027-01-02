@@ -3,6 +3,7 @@ package com.directgames.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
@@ -17,8 +18,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.directgames.MainActivity
 import com.directgames.R
+import com.directgames.core.Recommended
 import com.directgames.core.Updates
 import com.directgames.core.Updates.State
 import com.directgames.core.Words
@@ -48,6 +53,21 @@ fun UpdatePill(small: Boolean, onOpen: () -> Unit, onList: () -> Unit) {
         if (small) return@Row
         Text(when (s) { State.FOUND -> "Update"; State.READY -> "Install"; State.FAILED -> "Download stopped"; State.PAUSED -> "Paused"; State.LOADING -> "${(Updates.part * 100).toInt()} %" }, color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelLarge)
         if (s == State.LOADING || s == State.PAUSED) LinearProgressIndicator({ Updates.part }, Modifier.width(56.dp).height(5.dp), gapSize = 0.dp, drawStopIndicator = {})
+    }
+}
+
+/** In the same place for seven seconds: a new recommended graphics driver has come. A tap takes it away. */
+@Composable
+internal fun DriverPill() {
+    val n = Recommended.news ?: return
+    val life = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(n) { life.repeatOnLifecycle(Lifecycle.State.RESUMED) { delay(7_000); Recommended.news = null } }
+    Row(
+        Modifier.glass(RoundedCornerShape(20.dp)).clickable { Recommended.news = null }.padding(horizontal = 14.dp).heightIn(min = 40.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("✓", color = Cyan, style = MaterialTheme.typography.labelLarge)
+        Text("Driver updated", color = Color.White, maxLines = 1, style = MaterialTheme.typography.labelLarge)
     }
 }
 

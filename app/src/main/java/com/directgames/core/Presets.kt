@@ -67,6 +67,13 @@ object Presets {
     fun of(e: Engine, game: GameEntry?) = pick(e, game?.presets?.get(e), Settings.preset(e))
     internal fun pick(e: Engine, own: String?, general: String?) = (OwnPresets.of(e) + all(e)).let { l -> l.firstOrNull { it.id == own } ?: l.firstOrNull { it.id == general } } ?: usual(e)
 
-    /** Whether Box64 runs the game's 32-bit programs; otherwise what runs the 64-bit ones does. */
+    /**
+     * WowBox64, for a game's 32-bit programs, keeps memory in a PC's strict order, unless a preset was picked by hand. Without it
+     * programs with many threads stand still at some point: each waits for another, and the wake-up was missed. Its levels
+     * 1 to 3 only make that rarer, and 4 needs 0.4.6. It costs about 2 %. FEX has the same switched on (FEX_TSOENABLED).
+     */
+    internal fun strict32(own: String?, general: String?) = if (own == null && general == null) mapOf("BOX64_DYNAREC_STRONGMEM" to "4") else emptyMap()
+
+    /** Whether WowBox64 runs the game's 32-bit programs; otherwise what runs the 64-bit ones does. */
     fun boxed(game: GameEntry?) = game?.boxed ?: Settings.boxed
 }

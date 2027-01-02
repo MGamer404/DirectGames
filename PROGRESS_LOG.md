@@ -3,6 +3,93 @@
 Versions: the owner started the count again on 2026-12-23, 9:09 PM EST. After 0.8.3 comes 0.0.1, then 0.0.2, 0.0.3 and so on, one step each time. Android's version code stays at 23 for all of them until a stable release (owner, 9:10 PM EST); it must never go below 23, or the phone refuses the update.
 
 
+## 2027-01-01 8:30 PM EST — 0.9.1 with Nexus Mods hidden (owner: "release with Nexus hidden. everything else visible", files from there loaded by hand must work)
+- Why: Nexus Mods allows a personal key only for tests; the app must be registered first. The mail for it is written.
+- Built: Nexus.shown = false (no tab, no row under Stores, nothing asked); the code and a sign-in that is there stay. Mods.add asks the file itself what it is, so a missing or wrong ending does no harm; names such as "Fusion Fix-172-4-0-1-1767200000.zip" become "Fusion Fix 4.0.1" and can be picked without an ending, too.
+- App run 53229722498 (c36f6d20) all green. On the Odin 3 Portal: no Nexus under Mods or Stores; a file named "DG Test Mod-123-1-2-1767200000", without an ending, was picked, put into scripts, listed as "DG Test Mod 1.2", and removed again with the folder as before.
+- The owner sent the mail to Nexus Mods at 8:35 PM.
+- Later: with the ID of Nexus Mods, OAuth + PKCE in place of the key, then Nexus.shown = true. Text and picture of that part: commit before this one.
+
+## 2027-01-01 8:26 PM EST — Logs: nothing of Nexus Mods in them (release/0.9.1)
+- Why: the user wants shared logs cleaned for Nexus Mods like for the stores, and like DroidDeck and Bannerlator.
+- Built: the name and key of the Nexus account are known to the scrubber; everything behind the "?" of a link, cookies, Nexus keys and member pages go; from DroidDeck: values in quotes, network card addresses, serial numbers, account names. Older logs are cleaned again (RULES 3).
+- Check: the new lines tried with Java here; 35,301 lines of real logs from the Odin contain nothing for the new rules, so they stay readable.
+- Open: 0.9.1 is NOT released ("maybe wait on the release"). Then: green run of this branch, main, release.yml with that run.
+
+## 2027-01-01 — Release 0.9.1 (owner, 8:20 PM EST: "just release 0.9.1", asked about Nexus Mods: "Release it with Nexus")
+- Version code 51; release text with three new pictures (the owner's own recording and screenshots), README gone through.
+- The owner knows that Nexus Mods wants apps for the public registered with them first; the mail goes out with the release.
+## 2027-01-01 — Nexus Mods, MERGED (8:20 PM EST, the owner's word; not released)
+- Owner, 6:07 and 6:09 PM: a tab under Mods for Nexus: sign in, find, load, use and remove mods; "build it on a new branch off main. put the login under stores". He has a free account.
+- Our own client on Nexus Mods' public data (core/Nexus.kt), nothing of Vortex in it. Looking around needs no account; loading needs the user's key (Stores > Nexus Mods). Members who do not pay press the site's own button in a page of ours, which hands over an nxm link.
+- The browser for it has a profile of its own, because the stores' sign-ins clear all cookies.
+- Added mods can be switched off and on (their files move into .directgames-mods/N/files); .7z and .rar (native/stores/src/packs.rs; rar-reader, BSD-2-Clause); Mods.places finds the folder for many kinds of mods (Unreal paks, Skyrim's Data, BepInEx, programs in bin/x64). FOMOD installers are refused.
+- PROVEN by the owner on the Odin, 7:17 PM, with a free account: Fusion Fix for Grand Theft Auto IV, 156 files into the right folder (the game starts through a small program above it: Mods.program), loaded by the game.
+- It then stood still at the intro. Read from outside (registers FEX keeps, the 32-bit stack): the drawing thread was in a MessageBox of the mod, "Writing fx_2_0 sampler objects initializers is not implemented", from Wine's own d3dx9_43; the main thread waited for it, and nobody saw the message. With Microsoft's DirectX helpers the intro plays, 60 a second. The mod loads that file by name, so Mods.asks looks for such names in .asi files. Open: a message box of a full-screen game should be seen.
+- The owner plays Grand Theft Auto IV with Fusion Fix, 8:10 to 8:17 PM: intro, driving, the mod's own settings in the menu, 74 to 155 pictures a second. App run 53226065160 (b2f342e7), all green. Main before: refs/backup/20270101/main-before-nexus.
+- BEFORE A RELEASE: the app must be registered with Nexus Mods (support@nexusmods.com, with a test build); a personal key is only for testing.
+## 2027-01-01 — Films of older games with WMA Pro sound start, MERGED (6:59 PM EST, the owner's word; not released)
+- Why: Super Street Fighter IV - Arcade Edition (32-bit, DirectX 9) stayed black after its first screens: its opening film (dlc/04_ae2/movie/opening/opening.wmv, WMA Pro, 6 channels) never started.
+- Cause: FFmpeg gives the first 25 pieces of that sound no time. Wine counts them as time 0, so all of them go before the first picture, and they need exactly the 50 buffers its reader has: the picture is never handed over. The newer route (media.c, #11) had this right, the one of older games (parser.c) not.
+- Fix: sound without a time starts at the time of its first packet (wine/winegstreamer/parser.c). New packed parts: parts-e6c10f3b (media run 53217598864, parts run 53217818292, app run 53218957438 on 118d6b3f, all green).
+- Proven on the Odin 3 Portal: a test program over all 7 films of the game with sound (before: 50 of 50 buffers used up; now 2), and the owner played it for 228 s. Main before: refs/backup/20270101/main-before-film-sound-time.
+
+## 2027-01-01 — Mods in a game's options, and a search without a result says so, MERGED (6:53 PM EST, the owner's word; not released)
+- Why: a user asked for switches like Bannerlator's "Prefer game-folder DLLs" (Need for Speed Carbon, dinput8.dll); so far mod loaders beside a game were used by themselves, and nothing showed it. And the owner took a forgotten search ("need for speed") for lost games.
+- Options > Game > Mods: every mod library and .asi with a switch, one for all, "Add" for a .zip, .dll or .asi; what was added can be removed, and the files it replaced come back (core/Mods.kt, ui/ModPages.kt). Off = the file gets another name, so it holds for every Wine; also new: DirectX wrappers (d3d9, dxgi ...), .asi files, and the deeper folder of Unreal games.
+- An interrupted adding or removing is taken back or can be done again: written down in .directgames-mods/N/mod.json before a file of the game is touched.
+- "Nothing found for ..." with Show all games and Search all my stores. The log names the mods.
+- On the Odin 3 Portal (8900f561, app run 53213417491, all green; joined with fix/drivers-without-files as test/next-51): a program of our own loads the mods that are on and Windows' own file for the one that is off; a .zip came in through Add. Main before: refs/backup/20270101/main-before-mods.
+## 2027-01-01 — Drivers that give no files of their memory, MERGED (6:53 PM EST, the owner's word; not released)
+- A Huawei SLG-W09 (Android 12, Maleoon 920A) with 0.9.0: every 32-bit program ended with "Unable to load get_memory_fd_khr". Our Vulkan part tries three ways to give a 32-bit game its memory; the first one needs VK_KHR_external_memory_fd, and was tried without asking whether the driver has it. It is left out there now, and the two ways through Android's buffers are tried. CONFIRMED by its owner (Huawei MatePad 11.5 S, 6:46 PM): games start and run well.
+## 2027-01-01 — Release 0.9.0 (owner, 5:00 PM EST: "good, then release")
+- Owner, 4:45 PM: "prep 0.9.0", "dont forget photos". Version code 50; release text with five pictures, README gone through (Xbox installs confirmed, F1 2020, WowBox64, pull requests' authors).
+- New pictures: xbox-game.jpg (the owner's own), f1.jpg and wowbox64.jpg (Odin 3 Portal, hidden screen, 4878c174's app).
+- F1 2020 with that app and nothing set by hand: 88 s, built-in driver 20270101-r3, opening film at 60 a second.
+- Seen: Settings > Components names a driver that was chosen once and is no longer there (20261216-r2), while games rightly use the recommended one. Only the label.
+- Owner, 4:53 PM, "1 yes, 2 yes": the pause between two looks at online/recommended.json is gone (each time the app comes to the front, also after a game), and that label is right now (Components.there).
+- Owner, 4:56 PM: "like a downloading game, can you show a driver updated notification in the app for 7 seconds?": DriverPill, beside the download notice, on every page, 33 languages; only for a driver that was just fetched and that games use.
+- App run 53205822171 (6669cf53), all green; that app on the Odin 3 Portal (sha 98c773c2): first start fine; with the built-in driver put aside it fetched it from the list by itself, the same file, and said so for 7.0 s.
+## 2027-01-01 — Newest driver built in, new recommended drivers found sooner, MERGED (4:22 PM EST, the owner's word; not released)
+- Owner: "can it be included in dg main? so it goes out on next release?" and "can it be faster?": yes to both.
+- Built-in driver: Banners-Turnip AIO 20270101-r3 (parts-da1b810f). It fixes F1 2020, which stopped at its start on every Adreno; tried on the Odin with F1 2020 and DiRT Showdown.
+- The app looks at online/recommended.json every ten minutes instead of once an hour (Recommended.kt, PAUSE).
+- Checks: run 53200848033 (252bbc07), all green. Merged by fast-forward; backup main-before-driver-r3-in-app.
+## 2027-01-01 — Xbox downloads and random crashes, MERGED (3:26 PM EST, the owner's word; not released)
+fix/xbox-locks + fix/wine-certs, joined as test/next (0605589, app run 53188415259, all tests green), on the Odin 3 Portal. Main before: refs/backup/20270101/main-before-xbox-certs.
+- **Xbox games could not be installed** ("This game is already being loaded", "Download stopped"): the Xbox part locks a game's folder with flock(), which Android's shared storage and the card answer with "Function not implemented". native/extra/flock.c, loaded into that part, makes the lock in its other form. Proven by the owner: A Game About Digging A Hole Together, 896 MB to the SD card, starts, signed in, ~60 fps.
+- **Random crashes when a game first uses a secure connection**: Wine's crypt32 closed each of the phone's 145 certificate files twice, and so now and then a file another thread had just opened (proton-wine f423dfe; parts-d822c5d8). Shown with a program of our own that opens files in 8 threads meanwhile: before, 1 of 3 runs ended with "fdsan: attempted to close file descriptor 77 ... owned by FILE*" and another lost an event; now 5 of 5 runs without an error. The same message as in six Tomb Raider logs (Mali G57) and in Forza Horizon 4's (#47); not yet confirmed by those testers.
+- With esync an object's fd is put in Wine's list while handles cannot be closed (proton-wine f3100df), found by reading.
+
+## 2027-01-01 — The app says twice that it is a game (2:16 PM EST, the owner's word; not released)
+`android:isGame` beside `appCategory="game"`, as in Bannerlator. Some phones keep their own gestures out of games only. A tester's OnePlus takes three fingers away from the on-screen keys (all held keys let go at once, most likely its three-finger screenshot) in the AnTuTu copy, not in Bannerlator. Not proven that this helps.
+
+## 2027-01-01 — WowBox64 under its own name, MERGED (1:39 PM EST, the owner's word; not released)
+The translator for 32-bit programs is called WowBox64 in the app (tab, part, page for adding); Box64 is only the one a Wine of PC programs runs in. parts-0aea8047: the same files as parts-c75190e6, one name changed. App run 53181097286 green; on the Odin 3 Portal the old folder goes and the new one is there 1 s after the update. Main before: refs/backup/20270101/main-before-wowbox64.
+DiRT Showdown with WowBox64: found, nothing of ours. One protected library of the game jumps to a place WowBox64 has nothing for; FEX does it. Heaven, Left 4 Dead 2, GTA 4 and the AIO test run. Also seen: 0.4.4 calculated three old processor commands (daa, das, aas) wrong, 0.4.6 has them right.
+
+## 2027-01-01 — Pull request #43 MERGED (1:20 PM EST, the owner's word; not released)
+Main before: refs/backup/20270101/main-before-pr43.
+BJDB331's "missing Windows components are found and kept by themselves", by hand onto 0.8.9's StartWatch. Two gaps of the second start closed: the first one's loading bar could take its loading screen away, and its vibration had no port to listen on. App run 53178444662, all tests green.
+Seen on the Odin 3 Portal (hidden screen) with a program that shows 45 pictures and then falls over without .NET: before, it just closed; now the loading screen comes back, the second start runs, components.txt is written, the third start has .NET at once. Cancel in the first and in the second start ends it for good. A crash with nothing missing is not started again. Vibration only as far as the port (no controller used); no real game tried.
+
+## 2027-01-01 — Pull requests #40 and #42 MERGED, #41 closed (12:49 PM EST, the owner's word; not released)
+Main before: refs/backup/20270101/main-before-prs-40-42. Tested together as test/prs-40-42 (app run 53165269957, all tests green), installed on the Odin 3 Portal.
+- **#40** (MGamer404): Microsoft's own xinput1_3.dll beside a game or in its bin folders is put aside as .own, so that the app's Direct controller is found. Seen here only to do no harm: Counter-Strike: Source, 35 min online with sticks and buttons, loads XInput1_4. That it helps Portal 2 is the author's finding.
+- **#42** (BJDB331): start options of our fixes reach games that SteamLite starts; Slay the Spire 2 has .NET from the start. Not tried here with that game.
+- **#41** closed: the Wine on main now finds missing files in 0.22 s by itself (3000 files), 0.54 s with #41's marks.
+- **#43** waits for its author: conflict with StartWatch, and the second try after a picture has to be seen on a device.
+- Counter-Strike: Source had no controller buttons bound in its config.cfg (sticks work without); the binds of its own 360controller.cfg in cfg/autoexec.cfg help. Idea: do that by itself for Source games.
+
+## 2027-01-01 — Box64 for 32-bit programs: games with many threads stood still (MERGED 1:05 PM EST, the owner's word; not released)
+- Joined with main as test/box64-main (app run 53176037245, all tests green), on the Odin 3 Portal: GTA 4 runs with it. Main before: refs/backup/20270101/main-before-box64-order.
+- DiRT Showdown ends before its first picture with Box64: 6 of 6 starts with the old 0.4.4 as well (any order, two presets), so it is older than this. "Exception frame is not in stack limits" right after our 32-bit XINPUT1_3.dll is loaded. With FEX it runs. Being looked into.
+- Seen on the Red Magic 12 Pro with the AIO test (32 bit, DX9, about 6400 pictures a second): with Box64 1 start in 8 stopped drawing, with 0.8.9 as with the new Wine. All threads asleep, each waiting for another; no crash.
+- Cause: the order of memory. PC processors keep it, phones do not, and our usual preset (Extreme) has it off. Long runs, time until it stood still: Box64 0.4.4 with the usual preset 13 to 44 s; levels 1, 2 and 3, and other settings one by one: as well, 15 to 57 s; level 4: once, after 82 s. FEX as we set it: never in 150 s, with its order switched off after 25 s.
+- Fix: Box64 0.4.6 and BOX64_DYNAREC_STRONGMEM=4 for 32-bit programs, unless a preset was picked by hand. 1085 s without a stop, about 2 % slower; in the built app, nothing set by hand: 2 x 75 s and 12 of 12 starts. 0.4.6 with the order off stops, too (63 s).
+- Parts: parts-c75190e6 (from parts-69d48254, run 53171633068). App run 53171739299, green; DirectGames-box64-order-test.apk, sha 3b8edd0b.
+- Open: the x86-64 Wine runs in Box64 with the same usual preset and was not looked at; what the strict order costs 64-bit games is not measured. With BOX64_DYNAREC_WAIT=0 (presets Stability and Denuvo) the same program did not come up within 25 s.
+
 ## 2027-01-01 — Wine update 1, whole shader lists, newest picture MERGED (11:19 AM EST, the owner's word; not released)
 Merge dfa035f6 of test/wine-089-b (7121e89a, app run 53162217515, parts-69d48254), tree the same as the tested app. Main before: refs/backup/20270101/main-before-wine-update-1. Next version code 50.
 - **On the Odin 3 Portal, by the owner:** CS:GO (32-bit, Steam, server page) 8 min at ~120 fps, Horizon Zero Dawn ~120, then 43-52 fps as with 0.8.3; both on this Wine (build b9336d90, the same but for the short sleeps). Rocket League (online match, anti-cheat on, 62 fps) and Halo Infinite (14 min, 31-35 fps at 1080p) run on the anti-cheat Wine, which is not changed. No crash, no lock-up of the graphics chip.

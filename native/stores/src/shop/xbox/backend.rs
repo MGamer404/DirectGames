@@ -99,6 +99,17 @@ impl Drop for Desk {
     fn drop(&mut self) { self.shut.store(true, SeqCst); if let Ok(a) = SocketAddr::from_abstract_name(&self.name) { let _ = UnixStream::connect_addr(&a); } }
 }
 
+/// Another of the app's own libraries, from the folder this one was loaded from.
+fn beside(name: &str) -> Option<PathBuf> {
+    // SAFETY: asks where our own code lies; the answer's text stays with the library.
+    let own = unsafe {
+        let mut i: libc::Dl_info = std::mem::zeroed();
+        if libc::dladdr(beside as *const libc::c_void, &mut i) == 0 || i.dli_fname.is_null() { return None; }
+        std::ffi::CStr::from_ptr(i.dli_fname).to_str().ok()?
+    };
+    Some(Path::new(own).with_file_name(name)).filter(|l| l.is_file())
+}
+
 /// Where the backend lives and works.
 pub struct Backend { pub slots: Arc<Slots>, /// The unpacked package.
     pub package: PathBuf, /// Private folder for its files.
@@ -123,6 +134,7 @@ impl Backend {
         c.args(args).current_dir(&self.home).env("HOME", &self.home).env("XDG_RUNTIME_DIR", run).env("TMPDIR", tmp).env("SSL_CERT_DIR", certificates)
             .env("XODUS_LOG", "off").env("RUST_LOG", "off").env("DROIDDECK_XBOX_CREDENTIAL_SOCKET", &desk.name)
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        if let Some(l) = beside("libdgflock.so") { c.env("LD_PRELOAD", l); }
         let mut process = c.spawn().map_err(|_| says("The Xbox part does not start on this phone"))?;
         desk.pid.store(process.id() as i32, SeqCst);
         let (out, err) = (process.stdout.take(), process.stderr.take());

@@ -81,6 +81,12 @@ class CoreTest {
         assertEquals("PERFORMANCE_TSO", Presets.pick(Engine.FEX, "gone", null).id)
     }
 
+    @Test fun `Box64 keeps the strict order of memory for 32-bit programs, unless a preset was picked`() {
+        assertEquals(mapOf("BOX64_DYNAREC_STRONGMEM" to "4"), Presets.strict32(null, null))
+        assertEquals(emptyMap<String, String>(), Presets.strict32("EXTREME", null))
+        assertEquals(emptyMap<String, String>(), Presets.strict32(null, "PERFORMANCE"))
+    }
+
     @Test fun `a Wine of PC programs is told apart and runs in Box64`() {
         fun wine(name: String, vararg folders: String) = Part(PartType.WINE, name, temp.newFolder(name).also { d -> folders.forEach { File(d, "lib/wine/$it").mkdirs() } }, ours = false, forMali = false)
         assertEquals(com.directgames.core.Kind.ARM, wine("arm", "aarch64-unix", "aarch64-windows", "i386-windows").kind)
@@ -187,9 +193,9 @@ class CoreTest {
 
     @Test fun `mod loaders beside a game are found`() {
         val d = temp.newFolder("mods")
-        assertEquals(emptyList<String>(), Runner.besideGame(d)); assertEquals(emptyList<String>(), Runner.besideGame(null))
+        assertEquals(emptyList<String>(), Mods.overrides(d)); assertEquals(emptyList<String>(), Mods.overrides(null))
         for (n in listOf("DINPUT8.dll", "Version.DLL", "d3d9.dll", "game.exe")) File(d, n).writeText("x")
-        assertEquals(listOf("version", "dinput8"), Runner.besideGame(d))
+        assertEquals(listOf("version", "dinput8"), Mods.overrides(d))
     }
 
     /** A cabinet with one folder, packed as Microsoft does: blocks of 32 KB that refer to the one before. */
@@ -304,6 +310,16 @@ class CoreTest {
         assertEquals("JediSurvivor.exe", GameFinder.main(g)!!.name)
     }
 
+    @Test fun `a component a start was missing is kept`() {
+        val kept = temp.newFolder("Kept")
+        assertEquals(emptySet<WindowsPart>(), Runner.learned(kept)); Runner.learn(kept, emptySet()); assertEquals(0, kept.list()!!.size)
+        Runner.learn(kept, setOf(WindowsPart.DOTNET)); Runner.learn(kept, setOf(WindowsPart.ICU, WindowsPart.DOTNET)); assertEquals(setOf(WindowsPart.DOTNET, WindowsPart.ICU), Runner.learned(kept))
+        File(kept, "components.txt").writeText("nothing we know\n\ndotnet\n"); assertEquals(setOf(WindowsPart.DOTNET), Runner.learned(kept))
+        // One picture and then a fall is no start; a game that was closed early has run.
+        assertTrue(Runner.failed(0, false)); assertTrue(Runner.failed(1, true)); assertFalse(Runner.failed(1, false)); assertFalse(Runner.failed(8662, true))
+        assertTrue(Runner.fell("wine: Unhandled page fault on execute access to 0000000000000000")); assertFalse(Runner.fell("Description: The process was terminated due to an unhandled exception."))
+    }
+
     @Test fun `a game can be kept from DirectX 12`() {
         assertEquals("d3d8,d3d11,dxgi=n,b;d3d12,d3d12core=;xinput1_3=n,b", Runner.without12("d3d8,d3d11,dxgi,d3d12,d3d12core=n,b;xinput1_3=n,b"))
     }
@@ -311,6 +327,10 @@ class CoreTest {
     @Test fun `start options keep quoted parts`() {
         assertEquals(listOf("-a", "b c", "-d"), Runner.split("""-a "b c"  -d"""))
         assertEquals(emptyList<String>(), Runner.split("  "))
+        // SteamLite gets the user's own first, then what the app knows about the game.
+        assertEquals("--accessibility disabled --rendering-driver vulkan", Runner.steamWords(null, listOf("--accessibility", "disabled", "--rendering-driver", "vulkan")))
+        assertEquals("-windowed \"two words\" -d3d9 \"b c\"", Runner.steamWords("-windowed \"two words\"", listOf("-d3d9", "b c")))
+        assertEquals("-windowed", Runner.steamWords("-windowed", emptyList())); assertEquals(null, Runner.steamWords(null, emptyList())); assertEquals(null, Runner.steamWords("", emptyList()))
     }
 
     @Test fun `keys match a PC keyboard`() {
@@ -524,6 +544,14 @@ class CoreTest {
         assertEquals("nothing came from a controller", said.last())
     }
 
+    @Test fun `what a mod loads by name is fetched, too`() {
+        val d = temp.newFolder("iv"); val exe = File(d, "GTAIV.exe").apply { writeBytes(program("d3d9.dll")) }
+        val asi = File(d, "plugins/Fusion.asi").apply { parentFile!!.mkdirs(); writeBytes(program("KERNEL32.dll") + "x D3DX9_43.dll y".toByteArray(Charsets.UTF_16LE)) }
+        assertEquals(setOf("d3dx9_43.dll"), Mods.asks(asi)); assertEquals(setOf(WindowsPart.DIRECT3D), WindowsPart.needed(exe) { true })
+        // Switched off it asks for nothing.
+        asi.renameTo(File(d, "plugins/Fusion.asi.off")); assertEquals(emptySet<WindowsPart>(), WindowsPart.needed(exe) { true })
+    }
+
     @Test fun `a dot net program is known by its header`() {
         val plain = File(temp.root, "plain.exe").apply { writeBytes(program("KERNEL32.dll")) }
         val net = File(temp.root, "net.exe").apply { writeBytes(program("mscoree.dll").also { java.nio.ByteBuffer.wrap(it).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(88 + 96 + 14 * 8, 0x1100) }) }
@@ -537,6 +565,9 @@ class CoreTest {
         assertEquals(emptySet<WindowsPart>(), WindowsPart.needed(hades) { true })
         File(hades.parentFile, "EngineWin64s.dll").writeBytes(program("reporter.native.DLL"))
         assertEquals(setOf(WindowsPart.DOTNET), WindowsPart.needed(hades) { true })
+        // Its .NET library lies in a folder of its own, where nobody looks.
+        val spire = File(temp.newFolder("Spire"), "SlayTheSpire2.exe").apply { writeBytes(program("KERNEL32.dll")) }
+        assertEquals(setOf(WindowsPart.DOTNET), WindowsPart.needed(spire) { true })
         assertEquals(WindowsPart.DOTNET, WindowsPart.bringing("mscoree.dll"))
         assertTrue(Runner.why("err:module:import_dll Library mscoree.dll (which is needed by L\"x\") not found", null).startsWith("The game needs .NET\nOptions > Windows components"))
         assertEquals("d3d9=n,b;tabtip.exe,mshtml=", Runner.withDotNet("d3d9=n,b;tabtip.exe,mscoree,mshtml="))
@@ -1680,7 +1711,7 @@ class CoreTest {
     /** What the pages show has to be in the list; a new text without translations is noticed here. */
     @Test fun `every text of the pages is in the list`() {
         val all = words("en").keys
-        val names = setOf("DirectGames", "Mac", "Windows", "DirectX", "Steam", "EA", "Ubisoft", "Xbox", "Android", "HDR", "HUD", "Mali", "FEXCore", "Box64", "SteamLite", "BattlEye", "Easy Anti-Cheat", "GTA Online", "Steam Input", "Goldberg", "ColdClient", "Name", "SGSR 1.0", "SGSR HQ", "Lossless.dll (Steam)", "Lossless.dll")
+        val names = setOf("DirectGames", "Mac", "Windows", "DirectX", "Steam", "EA", "Ubisoft", "Xbox", "Android", "HDR", "HUD", "Mali", "FEXCore", "Box64", "WowBox64", "SteamLite", "BattlEye", "Easy Anti-Cheat", "GTA Online", "Steam Input", "Goldberg", "ColdClient", "Name", "SGSR 1.0", "SGSR HQ", "Lossless.dll (Steam)", "Lossless.dll")
         val call = Regex("(?:Line|Sheet|PillButton|Text|Pick|PickSome|Fold|Option|TextSheet|FilePicker|Heading)(?:<[^>]*>)?\\(\"((?:[^\"\\\\$]|\\\\.)*)\"")
         val missing = File("src/main/java/com/directgames/ui").listFiles()!!.filter { it.extension == "kt" }.flatMap { f -> call.findAll(f.readText()).map { it.groupValues[1] }.filter { t -> Regex("[A-Za-z]{3}").containsMatchIn(t) && t !in all && t !in names }.map { "${f.name}: $it" } }
         assertEquals(emptyList<String>(), missing)

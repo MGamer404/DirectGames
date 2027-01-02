@@ -49,7 +49,7 @@ internal fun Page(key: Any? = null, focus: FocusRequester? = null, top: (@Compos
 }
 
 @Composable
-private fun Heading(text: String) = Text(text, Modifier.padding(start = 6.dp, top = 8.dp), color = Cyan, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+internal fun Heading(text: String) = Text(text, Modifier.padding(start = 6.dp, top = 8.dp), color = Cyan, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
 
 private const val RECOMMENDED = "Recommended"
 
@@ -62,14 +62,14 @@ private fun ComponentLines(activity: MainActivity, files: (() -> Unit) -> Unit) 
     var addType by remember { mutableStateOf<PartType?>(null) }
     var mali by remember { mutableStateOf(false) }
     var card by remember { mutableStateOf(false) }
-    Group("Components") { version.let { for (t in PartType.entries - PartType.BOX64) if (t == PartType.FEX) Line(TRANSLATOR, Translation(null).says) { open = t } else Line(t.title, Settings.part(t) ?: RECOMMENDED) { open = t }; if (Mali.here) Line("Mali", maliSays(null)) { mali = true }; Line("Graphics card games see", cardSays(Settings.card)) { card = true } } }
+    Group("Components") { version.let { for (t in PartType.entries - PartType.BOX64) if (t == PartType.FEX) Line(TRANSLATOR, Translation(null).says) { open = t } else Line(t.title, Components.there(t, Settings.part(t)) ?: RECOMMENDED) { open = t }; if (Mali.here) Line("Mali", maliSays(null)) { mali = true }; Line("Graphics card games see", cardSays(Settings.card)) { card = true } } }
     if (card) CardSheet(Settings.card, false, { card = false }) { Settings.card = it.orEmpty(); version++ }
     if (mali) MaliSheet(null, { mali = false }) { version++ }
     Row(Modifier.padding(top = 8.dp)) { PillButton("Add component", main = true) { files { adding = true } } }
     open?.let { t ->
         if (t == PartType.FEX) TranslatorSheet(Translation(null), { open = null }, { k -> open = null; files { addType = k; adding = true } }) { version++ }
         else if (t == PartType.DXVK) DirectXSheet(null, { open = null }, { open = null; files { addType = t; adding = true } }) { version++ }
-        else PartChooser(t, Settings.part(t), Words.of(RECOMMENDED) + " (${Words.of(Components.recommended(t)?.name ?: Components.PHONE_DRIVER)})", { open = null }, removable = true, onAdd = { open = null; files { addType = t; adding = true } }) {
+        else PartChooser(t, Components.there(t, Settings.part(t)), Words.of(RECOMMENDED) + " (${Words.of(Components.recommended(t)?.name ?: Components.PHONE_DRIVER)})", { open = null }, removable = true, onAdd = { open = null; files { addType = t; adding = true } }) {
             Settings.setPart(t, it); version++; open = null
         }
     }
@@ -320,7 +320,7 @@ private fun TranslatorSheet(what: Translation, onClose: () -> Unit, onAdd: ((Par
     }
     remove?.let { p -> RemovePart(p, { remove = null }) { if (what.own(p.type) == p.name) what.set(p.type, null); remove = null; changed() }; return }
     val type = what.types[tab.coerceAtMost(what.types.size - 1)]
-    Sheet(TRANSLATOR, onClose, tabs = what.types.map { if (it == PartType.FEX) "FEXCore" else "Box64" }, tab = tab, onTab = { tab = it }, bottom = if (onAdd != null && what.wine?.kind != Kind.X86) ({ PillButton("Add", main = true) { onAdd(type) } }) else null) {
+    Sheet(TRANSLATOR, onClose, tabs = what.types.map { if (it == PartType.FEX) "FEXCore" else if (what.wine?.kind == Kind.X86) "Box64" else it.title }, tab = tab, onTab = { tab = it }, bottom = if (onAdd != null && what.wine?.kind != Kind.X86) ({ PillButton("Add", main = true) { onAdd(type) } }) else null) {
         version.let {
             val engine = what.part(type)?.engine ?: Engine.FEX
             // Beside FEXCore and its like it is only there for 32-bit programs.
@@ -346,7 +346,7 @@ internal fun PartPick(title: String, type: PartType, now: String?, onAdd: (() ->
     title,
     listOf(recommended()) + (if (type == PartType.DRIVER) listOf(Option<String?>(Components.PHONE_DRIVER, Components.PHONE_DRIVER)) else emptyList()) +
         Components.list(type).map { Option<String?>(it.name, it.name, if (it.ours) "Built in" else "Added") } + if (type == PartType.VKD3D) listOf(Option<String?>(Components.NONE, Components.NONE)) else emptyList(),
-    now, onAdd = onAdd,
+    Components.there(type, now), onAdd = onAdd,
 ) { set(it) }
 
 /** The refresh rates of the display at its present size. */
@@ -501,6 +501,7 @@ fun GameOptions(activity: MainActivity, start: GameEntry, onClose: () -> Unit, /
         open == "clip" -> ClipChooser(game, { open = "" }) { c -> save { it.copy(clip = c) } }
         open == "windows" -> WindowsPartsSheet(activity, game, { open = "" }) { g -> keep { it.copy(windowsParts = g.windowsParts) } }
         open == "installer" -> FilePicker("Run installer", { open = "" }, folder = false, accept = com.directgames.core.Runner::runs, start = File(game.exe).parentFile) { f -> open = ""; onClose(); GameActivity.open(activity, game, f) }
+        open == "mods" -> ModsSheet(activity, game, { open = "" }, files) { how -> keep(how) }
         open == "saves" -> SavesSheet(activity, game, { open = "" }) { g -> keep { it.copy(saveFolder = g.saveFolder) } }
         open == "name" -> TextSheet("Name", game.name, { open = "" }) { n -> if (n.isNotBlank()) save { it.copy(name = n.trim()) } else open = "" }
         open == "size" -> SizeSheet(Runner.size(game), { open = "" }) { v -> save { it.copy(size = v) } }
@@ -529,6 +530,7 @@ fun GameOptions(activity: MainActivity, start: GameEntry, onClose: () -> Unit, /
                 "Store" -> StoreLines(activity, game, onClose) { o -> keep { it.copy(origin = it.origin?.copy(options = o)) } }
                 "Game" -> {
                     Line("Saves") { open = "saves" }
+                    Line("Mods", modsSay(game)) { open = "mods" }
                     Line("Storage", storageSays(game)) { open = "storage" }
                     Fold("Name and art", "") { Line("Name", game.name) { open = "name" }; ArtLines(game) { open = it } }
                     Line("Start options", game.arguments.ifEmpty { "None" }) { open = "arguments" }
@@ -570,7 +572,7 @@ fun GameOptions(activity: MainActivity, start: GameEntry, onClose: () -> Unit, /
                         Line("Graphics card games see", cardSays(game.card)) { open = "card" }
                     }
                     Fold("DirectX", state(listOf(PartType.DXVK, PartType.VKD3D).any { it in game.parts } || game.directX.isNotEmpty())) {
-                        Line(PartType.DXVK.title, game.parts[PartType.DXVK] ?: RECOMMENDED) { open = "directx" }
+                        Line(PartType.DXVK.title, Components.there(PartType.DXVK, game.parts[PartType.DXVK]) ?: RECOMMENDED) { open = "directx" }
                         part(PartType.VKD3D)
                     }
                     Fold("Windows", state(PartType.WINE in game.parts || game.windowsParts != null || game.variables.isNotBlank() || game.battleye != null)) {

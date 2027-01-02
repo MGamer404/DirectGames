@@ -298,7 +298,8 @@ class GameActivity : PlayScreen() {
                 PadTrace(::put)
             }
             // The buttons on the screen are there before the game is, too: some games look for a controller only once, at their start.
-            ui.post { pads = Pads(this, trace = trace, keys = PadKeys.ToGame { if (inGame) keyboard() }).apply { connect(first = r.asksSteam || buttons.layout.pad && touchButtons()) } }
+            // Those of a start before this one would keep the place the game's vibration is sent to.
+            ui.post { pads?.close(); pads = Pads(this, trace = trace, keys = PadKeys.ToGame { if (inGame) keyboard() }).apply { connect(first = r.asksSteam || buttons.layout.pad && touchButtons()) } }
             if (intent.hasExtra("join") && intent.getStringExtra("join") != null) thread(name = "join", isDaemon = true) { runCatching { com.directgames.stores.ServerJoin.knock(entry, { runner === r && !ending }, { still || menu || away }) } }
             if (ending) r.stop()
             // Wine's desktop stays open when the game is gone, so the game itself is watched.
@@ -307,6 +308,9 @@ class GameActivity : PlayScreen() {
             var again = false
             // Kept here: the count goes with the game's window.
             var frames = 0L
+            // The screen keeps the count of the start before this one until the game shows something.
+            val old = Screen.stats().let { if (it.games == 0) it.frames else 0L }
+            var learned = extra.isEmpty() || program != null || desktop
             var unseen = 0L; var hides = 0
             while (r.isAlive() && !over) {
                 Thread.sleep(1000)
@@ -317,12 +321,17 @@ class GameActivity : PlayScreen() {
                 hides = if (s.firstMs == 0L && !s.windows && s.hidden > unseen) hides + 1 else 0
                 unseen = s.hidden
                 if (hides == 4 && !ending && !desktop && program == null && com.directgames.core.DirectX.hides(entry)) { again = true; break }
-                frames = maxOf(frames, s.frames)
+                if (s.games > 0 || s.frames != old) frames = maxOf(frames, s.frames)
+                // With what the start before this one was missing it runs. From now on the game gets it at once.
+                if (!learned && Runner.wentWell(frames)) { learned = true; Runner.learn(entry.folder, extra) }
                 val early = System.currentTimeMillis() - began < 8_000
                 over = watch.over(s.windows || r.gameRuns(), r.starting(), early)
             }
             android.util.Log.i("DirectGames", "start: $watch")
-            val shown = frames > 0 && !again
+            // The log names a file we can bring: get it and try once more.
+            val missing = r.missing()
+            val lacking = missing?.takeIf { !again && !ending && !desktop && Runner.failed(frames, r.crashed()) && it !in extra && it !in Runner.windowsParts(entry) }
+            val shown = frames > 0 && !again && lacking == null
             if (shown || ending) ui.post { closing() }
             val why = if (again) "it has hidden its window; once more with another DirectDraw" else refused ?: lacks?.takeIf { missing(r) } ?: r.reason(java.io.File(entry.exe).parentFile)
             if (entry.origin?.store == StoreId.XBOX && entry.origin.options["saves"] == "on" && !desktop && program == null) {
@@ -330,7 +339,6 @@ class GameActivity : PlayScreen() {
                 runCatching { Shelf.store(StoreId.XBOX).ask("saves", Launch.args(entry).put("wine", r.toJson().get("wine")).put("env", r.toJson().get("env")), "saves") }.onFailure { android.util.Log.w("DirectGames", "saves", it) }
                 ui.post { step = CLOSING }
             }
-            val missing = r.missing()
             r.stop()
             if (entry.origin?.store == StoreId.GOG) runCatching { Shelf.store(StoreId.GOG).ask("ended") }
             if (Ea.on(entry)) Ea.ended()
@@ -346,10 +354,11 @@ class GameActivity : PlayScreen() {
                 play(entry, extra)
                 return
             }
-            // The log names a file we can bring: get it and try once more.
-            if (!shown && !ending && !desktop && missing != null && missing !in extra && missing !in Runner.windowsParts(entry)) {
+            if (lacking != null && !ending) {
                 runner = null
-                play(entry, extra + missing)
+                // It may have shown a picture already, and the loading screen was gone. Without [bar] it stays until the new start has its own.
+                ui.post { menu = false; loading = true; hudOn = false; bar = null }
+                play(entry, extra + lacking)
                 return
             }
             if (entry.origin != null && program == null && !desktop) {

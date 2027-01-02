@@ -74,7 +74,7 @@ object Settings {
         get() = data.optString("sync").ifEmpty { null }
         set(v) = set("sync", v)
 
-    /** General choices of presets (core/Presets.kt), and whether Box64 runs 32-bit programs. */
+    /** General choices of presets (core/Presets.kt), and whether WowBox64 runs 32-bit programs. */
     fun preset(e: Engine): String? = data.optString("preset_${e.name}").ifEmpty { null }
     fun setPreset(e: Engine, id: String?) = set("preset_${e.name}", id)
     fun directX(d: DirectX): String? = data.optString("dx_${d.name}").ifEmpty { null }

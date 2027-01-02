@@ -1,6 +1,9 @@
 package com.directgames.core
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -16,12 +19,13 @@ object Recommended {
     private const val LIST = "https://raw.githubusercontent.com/The412Banner/DirectGames/main/online/recommended.json"
     /** Only our own releases. */
     private const val FROM = "https://github.com/The412Banner/"
-    private const val HOUR = 3_600_000L
 
     /** [name]: of a driver; of the anti-cheat package its version. */
     data class Item(val name: String, val url: String, val bytes: Long, val sum: String)
 
     private val file get() = File(Paths.components, "online.json")
+    /** The driver that has just come, until the app has said so; only if games use it and not one the user has chosen. */
+    var news by mutableStateOf<String?>(null); internal set
     private fun kept() = runCatching { JSONObject(file.readText()) }.getOrNull()
 
     /** The driver that was fetched; null: the one of the app. */
@@ -58,17 +62,16 @@ object Recommended {
     fun forget() { file.delete() }
 
     private fun keep(driver: String?, linux: JSONObject?, linuxDriver: JSONObject?) {
-        val o = JSONObject().put("looked", System.currentTimeMillis())
+        val o = JSONObject()
         driver?.let { o.put("driver", it) }; linux?.let { o.put("linux", it) }; linuxDriver?.let { o.put("linuxDriver", it) }
         val new = File(file.path + ".new"); new.parentFile?.mkdirs(); new.writeText(o.toString())
         if (!new.renameTo(file)) new.delete()
     }
 
-    /** Reads the list at most once an hour and fetches the driver. Without a connection everything stays as it is. */
+    /** Reads the list (1 KB), each time the app comes to the front, also after a game, and fetches the driver. Without a connection everything stays as it is. */
     @Synchronized fun look(c: Context) {
         val app = c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode.toInt()
         if (!Phone.current.wantsTurnip || !Components.ready(c)) return
-        if (System.currentTimeMillis() - (kept()?.optLong("looked") ?: 0) in 0 until HOUR) return
         runCatching { take(Components.open(LIST).use { it.reader().readText() }, app, Components::open) }
             .onFailure { android.util.Log.w("DirectGames", "recommended", it) }
     }
@@ -79,13 +82,15 @@ object Recommended {
         val new = item(list, "driver", app)
         val here = Components.list(PartType.DRIVER)
         // Ours already, or one the user has added under the same name.
+        var came = false
         val name = when {
             new == null || here.any { it.name == new.name && it.ours && !Components.fetched(it) } -> null
             here.any { it.name == new.name } -> new.name
-            else -> { fetch(new, open) { Components.addOurs(it, new.name) }; new.name }
+            else -> { fetch(new, open) { Components.addOurs(it, new.name) }; came = true; new.name }
         }
         val before = driver
         keep(name, linux, list.optJSONObject("linuxDriver")?.takeIf { item(list, "linuxDriver", app) != null })
+        if (came && Components.there(PartType.DRIVER, Settings.part(PartType.DRIVER)) == null) news = name
         // The one before stays: a game may be running on it, and it is the way back.
         for (p in here) if (Components.fetched(p) && p.name != name && p.name != before) Wipe.folder(p.dir)
     }

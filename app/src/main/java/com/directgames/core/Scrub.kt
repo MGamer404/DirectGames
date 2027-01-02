@@ -9,8 +9,8 @@ import java.net.InetAddress
 
 /**
  * Takes out of a log what belongs to the user: sign-ins, codes, account names, mail addresses, the
- * phone's own public addresses. The rules are Bannerlator's (LogRedactor.kt, SteamLogRedactor.java,
- * GPL-3.0), so a log from either app is safe to pass on. Kept on purpose: result codes, server
+ * phone's own public addresses. The rules are those of Bannerlator and DroidDeck (LogRedactor.kt,
+ * SecretScrub.kt, SteamLogRedactor.java, GPL-3.0), so a log from any of the three is safe to pass on. Kept on purpose: result codes, server
  * names, times, app numbers and file paths, because they are what a log is read for.
  */
 object Scrub {
@@ -18,7 +18,16 @@ object Scrub {
     private val jwtNumber = Regex("(?i)(\\bJWT[\\s=:]+)(\\d{8,})")
     private val jwt = Regex("ey[A-Za-z0-9_\\-]{6,}\\.[A-Za-z0-9_\\-]{2,}\\.[A-Za-z0-9_\\-]{2,}")
     private val guid = Regex("\\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\\b")
-    private val secret = Regex("(?i)\\b([a-z_]*(?:access[_-]?token|refresh[_-]?token|auth[_-]?token|authtoken|token|authcode|auth[_-]?password|auth[_-]?ticket|ticket|sessionid|steamloginsecure|webapikey|api[_-]?key|machine[_-]?auth(?:[_-]?token)?|machineauth|password|passwd|pwd|secret|bridge_key))(\\s*[=:]\\s*|=)([^\\s\"'<>&;,]{4,})")
+    /** Behind the "?" of a link stand keys, numbers of accounts and the like (Nexus Mods: "nxm://...?key=...&user_id=..."). */
+    private val link = Regex("(?i)(\\b[a-z][a-z0-9+.\\-]*://[^\\s\"'<>?]+)\\?[^\\s\"'<>]+")
+    private val header = Regex("(?i)\\b(authorization|cookie|set-cookie|apikey)([\"']?\\s*[:=]\\s*).+")
+    /** The form of Nexus Mods' keys. */
+    private val parts = Regex("[A-Za-z0-9+/=]{16,}--[A-Za-z0-9+/=]{10,}--[A-Za-z0-9+/=]{10,}")
+    private val member = Regex("(?i)(nexusmods\\.com/(?:[a-z0-9_]+/)?(?:users|profile)/)[^/\\s\"'<>?]+")
+    private val mac = Regex("(?i)(?<![0-9a-z:-])(?!(?:00[:-]){5}00)[0-9a-f]{2}([:-])(?:[0-9a-f]{2}\\1){4}[0-9a-f]{2}(?![0-9a-z:-])")
+    private val serial = Regex("(?i)(\\b(?:android[_ ]?id|(?:device|controller)[_ ]?serial|serial(?:[_ ]?number)?|build\\.serial)[\"']?\\s*[:=]\\s*[\"']?)([^\\s\"'<>&;,\\[\\]{}]{4,})")
+    private val account = Regex("(?i)(?<![A-Za-z0-9])((?:account[_-]?name|user[_-]?name|epicusername)[\"']?\\s*[=:]\\s*[\"']?)(?!steamuser\\b)((?<=[\"'])[^\"'<\\r\\n]+|[^\\s\"'<>&;,}]+)")
+    private val secret = Regex("(?i)\\b([a-z_]*(?:access[_-]?token|refresh[_-]?token|auth[_-]?token|authtoken|token|authcode|auth[_-]?password|auth[_-]?ticket|ticket|sessionid|steamloginsecure|webapikey|api[_-]?key|machine[_-]?auth(?:[_-]?token)?|machineauth|password|passwd|pwd|secret|bridge_key))((?:\\\\*[\"'])?\\s*[=:]\\s*(?:\\\\*[\"'])?)((?<=[\"'])[^\"'\\r\\n]{4,}|[^\\s\"'<>&;,]{4,})")
     private val guard = Regex("(?i)((?:steam\\s*)?guard\\s*code[\\s:=]*|two[\\s-]?factor[\\s:=]*|2fa[\\s:=]*)([A-Za-z0-9]{5})")
     private val key = Regex("\\b[0-9A-Fa-f]{32}\\b")
     private val rest = Regex("(?i)\\b(jwt|token|ticket|sessionid|steamloginsecure|machineauth)\\b[\\s=:]*([A-Za-z0-9+/=_\\-]{12,})")
@@ -86,6 +95,13 @@ object Scrub {
         return try {
             var t = line
             if (strict) t = guid.replace(t, "<redacted:guid>")
+            if ("://" in t) t = link.replace(t) { it.groupValues[1] + "?<redacted:link>" }
+            t = member.replace(t) { it.groupValues[1] + "<redacted:account>" }
+            t = header.replace(t) { it.groupValues[1] + it.groupValues[2] + "<redacted:token>" }
+            t = parts.replace(t, "<redacted:token>")
+            t = mac.replace(t, "<redacted:mac>")
+            t = serial.replace(t) { it.groupValues[1] + "<redacted:id>" }
+            t = account.replace(t) { it.groupValues[1] + "<redacted:account>" }
             t = jwtNumber.replace(t) { it.groupValues[1] + "<redacted:jwt>" }
             t = jwt.replace(t, "<redacted:jwt>")
             t = secret.replace(t) { it.groupValues[1] + it.groupValues[2] + "<redacted:token>" }

@@ -120,11 +120,12 @@ object Logs {
 
     private const val CLEAN = ".clean"
     /** Goes up when [Scrub] learns something new, so that older logs are cleaned again. */
-    private const val RULES = "2"
+    private const val RULES = "3"
 
     /** Runs every file through [Scrub]; a mark says that it has been done. */
     private fun clean(context: Context, game: GameEntry?, dir: File) {
         com.directgames.stores.Shelf.run { open(); Scrub.learn(accounts.values) }
+        runCatching { Scrub.learn(Nexus.own()) }
         Scrub.learnAddresses(context)
         if (game != null) Scrub.learnSteam(File(game.folder, "windows"))
         // SteamLite names the account it signs in with.

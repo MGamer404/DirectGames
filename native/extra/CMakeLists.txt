@@ -29,6 +29,11 @@ target_compile_options(dgnet4 PRIVATE -fvisibility=hidden -Wall)
 target_link_libraries(dgnet4 PRIVATE dl)
 target_link_options(dgnet4 PRIVATE -Wl,-z,max-page-size=16384 -Wl,--gc-sections -s)
 
+# Goes into the Xbox part: locks on shared storage.
+add_library(dgflock SHARED flock.c)
+target_compile_options(dgflock PRIVATE -fvisibility=hidden -Wall -Wextra)
+target_link_options(dgflock PRIVATE -Wl,-z,max-page-size=16384 -Wl,--gc-sections -s)
+
 # A game's sound for a television, without Android's question.
 add_library(dgears SHARED ears.c)
 target_compile_options(dgears PRIVATE -fvisibility=hidden -Wall -Wextra -O2)
