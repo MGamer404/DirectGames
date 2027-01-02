@@ -17,15 +17,27 @@ object SteamAccounts {
 
     /** The engine's sign-in as it lies on the phone, and its part in a switch. Tests put their own here. */
     internal var kept: () -> JSONObject = { Vault("steam").read() }
-    internal var swap: (JSONObject) -> Unit = { Shelf.store(StoreId.STEAM).ask("switch", JSONObject().put("to", it)) }
+    internal var swap: (JSONObject) -> JSONObject? = { Shelf.store(StoreId.STEAM).ask("switch", JSONObject().put("to", it)) as? JSONObject }
     internal var saved = Vault("steam-accounts")
     /** Game by game, whom Goldberg named at its first start. */
     internal var named = Vault("steam-goldberg")
+
+    /** Goes up whenever the account in use changes; a game list on its way from another one can tell it is stale. */
+    var generation = 0L; private set
 
     private fun id(of: JSONObject) = if (of.optString("token").isEmpty()) "" else of.optString("id")
     private fun name(of: JSONObject) = listOf(of.optString("persona"), of.optString("name")).firstOrNull { it.isNotEmpty() } ?: "Steam"
     private fun games(id: String) = File(Paths.files, "stores/steam-games-$id.json")
     private val inUse get() = File(Paths.files, "stores/steam-games.json")
+
+    /** Tells that another sign-in, sign-out or switch has taken effect. */
+    @Synchronized internal fun changed() { generation++ }
+
+    /** Writes the games of [id], the account in use; call under the lock after checking it still is. */
+    internal fun writeGames(id: String, text: String) {
+        games(id).apply { parentFile!!.mkdirs() }.writeText(text)
+        inUse.apply { parentFile!!.mkdirs() }.writeText(text)
+    }
 
     /** The account in use; empty when nobody is signed in. */
     fun current(): String = runCatching { id(kept()) }.getOrDefault("")
@@ -53,13 +65,16 @@ object SteamAccounts {
         remember()
         val now = kept()
         val was = id(now)
-        if (was.isNotEmpty() && inUse.isFile) inUse.copyTo(games(was), overwrite = true)
         val to = id?.let { saved.read().optJSONObject(it) }?.let { JSONObject(it.toString()) } ?: JSONObject()
         // Which of Steam's servers to use is the phone's choice, not the account's.
         if (now.has("place") && !to.has("place")) to.put("place", now.get("place"))
-        swap(to)
+        // The engine gives back the one that goes as it had it last: a renewed token is not missed.
+        val left = swap(to)
+        if (left != null && id(left).isNotEmpty()) saved.write(JSONObject(saved.read().toString()).put(id(left), JSONObject(left.toString())))
+        if (was.isNotEmpty() && inUse.isFile) inUse.copyTo(games(was), overwrite = true)
         inUse.delete()
         if (id != null && games(id).isFile) games(id).copyTo(inUse, overwrite = true)
+        generation++
         Shelf.switched(StoreId.STEAM)
     }
 

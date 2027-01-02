@@ -348,7 +348,7 @@ val main = Thread.getAllStackTraces().keys.first { it.name.startsWith("SDK") }
             val named = accounts.named
             val (had, called) = Shelf.owned[StoreId.STEAM]!! to Shelf.accounts[StoreId.STEAM]!!
             var on = org.json.JSONObject("""{"id":"1","token":"a","persona":"player"}""")
-            accounts.kept = { on }; accounts.swap = { on = it }; Shelf.name = { on.optString("persona").ifEmpty { null } }
+            accounts.kept = { on }; accounts.swap = { val old = on; on = it; old }; Shelf.name = { on.optString("persona").ifEmpty { null } }
             accounts.saved = com.directgames.stores.Vault("steam-accounts-test", object : com.directgames.stores.Vault.Seal { override fun close(open: ByteArray) = open; override fun open(closed: ByteArray) = closed })
             accounts.saved.write(org.json.JSONObject("""{"2":{"id":"2","token":"b","persona":"Second one"}}"""))
             try {
