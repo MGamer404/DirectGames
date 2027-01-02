@@ -181,6 +181,9 @@ class Runner private constructor(private val process: Process, private val env: 
             ?: WindowsPart.DOTNET.takeIf { NO_DOTNET in text } ?: WindowsPart.ICU.takeIf { WindowsPart.noIcu in text }
     }
 
+    /** The game did not end, it fell over. */
+    fun crashed(): Boolean = fell(runCatching { log.readText() }.getOrDefault(""))
+
     /** What the log says about a start that failed, in plain words. */
     fun reason(place: File? = null) = why(runCatching { log.readText() }.getOrDefault(""), place)
 
@@ -338,6 +341,7 @@ class Runner private constructor(private val process: Process, private val env: 
             if (own32) env["HODLL"] = "wowbox64.dll"
             // FEX's settings always: it helps out where Box64EC has nothing for 32-bit programs.
             for (e in if (pc) setOf(Engine.BOX64) else setOf(Engine.FEX, fex.engine) + if (own32) setOf(Engine.BOX64) else emptySet()) env += Presets.of(e, game).environment
+            if (own32) env += Presets.strict32(game.presets[Engine.BOX64], Settings.preset(Engine.BOX64))
             val guarded = pc && program == null && !desktop && BattlEye.on(game)
             if (guarded) env += BattlEye.environment(game)
             // What the game's own files tell. A preset the user picked counts more.
@@ -383,13 +387,12 @@ class Runner private constructor(private val process: Process, private val env: 
 
             if (guarded) env["WINEDLLOVERRIDES"] = BattlEye.LIBRARIES + ";" + env["WINEDLLOVERRIDES"]
             // A mod loader or wrapper lies beside the game under the name of one of Windows' own files.
-            val beside = besideGame((store?.exe ?: exe).parentFile)
+            val beside = (store?.exe ?: exe).let { e -> (Mods.overrides(e.parentFile) + Mods.overrides(Mods.program(e).parentFile)).distinct() }
             if (beside.isNotEmpty()) env["WINEDLLOVERRIDES"] = beside.joinToString(",") + "=n,b;" + env["WINEDLLOVERRIDES"]
-            // Microsoft's own finds no controller in Wine (Rocket League and Portal 2 bring it). It is put aside as NAME.own,
-            // so that ours is found. The Linux Wine has none of ours: it is told to take its own. What comes later counts.
-            val originals = microsoftPads((store?.exe ?: exe).parentFile)
-            if (wine.kind != Kind.LINUX) originals.forEach { it.renameTo(File(it.path + ".own")) }
-            else if (originals.isNotEmpty()) env["WINEDLLOVERRIDES"] = env["WINEDLLOVERRIDES"] + ";xinput1_3=b"
+            // Microsoft's own finds no controller in Wine (Rocket League and Portal 2 bring it). Put aside as NAME.own, ours is
+            // found instead. Where it stays (the Linux Wine has none of ours), Wine's is taken. What comes later counts.
+            val stays = microsoftPads((store?.exe ?: exe).parentFile).filter { wine.kind == Kind.LINUX || !it.renameTo(File(it.path + ".own")) }
+            if (stays.isNotEmpty()) env["WINEDLLOVERRIDES"] = env["WINEDLLOVERRIDES"] + ";xinput1_3=b"
 
             // Our Vulkan part offers it, and DXVK then tells games.
             if (Hdr.on(context)) { env["DG_HDR"] = "1"; env["DXVK_HDR"] = "1" }
@@ -423,7 +426,7 @@ class Runner private constructor(private val process: Process, private val env: 
                 "DirectGames ${context.packageManager.getPackageInfo(context.packageName, 0).versionName}\n" +
                     "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}, ${Phone.current.gpu}\n" +
                     "Wine: ${wine.name}\nDriver: ${if (wine.kind == Kind.LINUX) "for Linux, " + EasyAntiCheat.driver else driver?.name ?: Components.PHONE_DRIVER}\nDXVK: ${dxvk?.name}${Components.insteadOf(PartType.DXVK, game.parts[PartType.DXVK], dxvk)}${card?.let { "\nGraphics card games see: ${it.name}" } ?: ""}\nVKD3D: ${if (no12) Components.NONE else vkd3d?.name + Components.insteadOf(PartType.VKD3D, game.parts[PartType.VKD3D], vkd3d)}\nTranslator: ${if (wine.kind == Kind.LINUX) "FEX, the one of the anti-cheat Wine" else if (pc) "${Box64.NAME}, ${OwnPresets.says(Presets.of(Engine.BOX64, game))}" else "${fex.name}, ${OwnPresets.says(Presets.of(fex.engine, game))}"}\n32-bit programs: ${if (pc) "the same" else if (own32) "${box64!!.name}, ${OwnPresets.says(Presets.of(Engine.BOX64, game))}" else if (fex.engine == Engine.BOX64) "FEX, ${OwnPresets.says(preset)}" else "the same"}\nSync: ${waiting.first}\nNetwork: ${if ("DG_GATEWAY" in env) "route known" else "route not known"}${if (env["DG_IPV4"] == "1") ", IPv4 only" else ""}\nCores: ${plan?.let { "${Cores.says(it.cores)}${if (it.seen) ", the only ones Windows sees" else ""}" } ?: "all"}\nKnown about the game: ${(fixes + seen.map { if (it.translator.isNotEmpty() && told.isEmpty()) "${it.what} (not taken: the preset was picked)" else it.what }).joinToString().ifEmpty { "nothing" }}\nFrom the game's folder: ${beside.joinToString().ifEmpty { "nothing" }}\nDirectX: ${DirectX.entries.joinToString { "${it.title} ${it.name(it.of(game))}" }}\n${if (Mali.here) "Mali: ${Mali.entries.filter { it.of(game) != it.usual }.joinToString { "${it.title} ${it.of(game)}" }.ifEmpty { "as usual" }}\n" else ""}Windows components: ${windowsParts.joinToString { it.title }.ifEmpty { "Wine's own" }}\n" +
-                    "Program: ${if (desktop) "none, the desktop was opened" else "${exe.path} ${if (program == null) game.arguments else ""}"}\nVariables: ${mine.entries.joinToString(" ")}\nSize: $size\n\n"
+                    "Program: ${if (desktop) "none, the desktop was opened" else "${exe.path} ${if (program == null) game.arguments else ""}"}\nVariables: ${mine.entries.joinToString(" ")}${Mods.says(Mods.program(store?.exe ?: exe))?.let { "\nMods: $it" } ?: ""}\nSize: $size\n\n"
             )
             val log = record.wine
             record.dir?.let { d ->
@@ -438,7 +441,8 @@ class Runner private constructor(private val process: Process, private val env: 
             val what = when {
                 rockstar != null -> rockstar
                 ubisoft -> com.directgames.stores.Ubisoft.start(context, game, store?.exe ?: exe, store?.dir ?: exe.parentFile!!, arguments, prefix, record.dir?.let { File(it, "ubisoft.log") }, say)
-                store?.instead != null -> store.instead
+                // Steam's client starts the game, not we: what the game's own files ask for has to reach it by way of SteamLite. The user's own is in there already.
+                store?.instead != null -> store.instead.also { steamWords(env["WN_STEAM_USER_ARGS"], seen.flatMap { it.arguments })?.let { env["WN_STEAM_USER_ARGS"] = it } }
                 exe.extension.lowercase() in setOf("msi", "bat", "cmd") -> command(exe, Drives.path(exe, drives))
                 else -> (store?.exe ?: exe).let { command(it, if (com.directgames.stores.Ea.on(game)) WindowsFolder.path(it) else Drives.path(it, drives)) } + if (program == null) arguments else emptyList()
             }
@@ -516,32 +520,45 @@ class Runner private constructor(private val process: Process, private val env: 
             WindowsFolder.prepare(game, wine, fex, part(PartType.BOX64), Components.directX(PartType.DXVK, game.parts[PartType.DXVK], wine, phoneDriver = part(PartType.DRIVER) == null), Components.directX(PartType.VKD3D, game.parts[PartType.VKD3D], wine), windowsParts(game).filter { it.installed }.toSet())
         }
 
-        /** The Windows components a game gets: the user's choice, or what its files ask for. */
+        /** Pictures a start may have shown and still count as failed, if the game fell over: some show one before they load what is missing. */
+        private const val FEW = 60L
+        private val FELL = Regex("Unhandled (?:page fault|exception)")
+        internal fun fell(text: String) = FELL.containsMatchIn(text)
+
+        /** Whether a start that ended after [frames] pictures came to nothing. */
+        internal fun failed(frames: Long, crashed: Boolean) = frames == 0L || frames < FEW && crashed
+        /** Whether a start with [frames] pictures so far has gone well. */
+        internal fun wentWell(frames: Long) = frames >= FEW
+
+        /** Components a start was seen to miss, and with which the next one ran. No file of the game says so beforehand. */
+        internal fun learned(folder: File): Set<WindowsPart> =
+            runCatching { File(folder, LEARNED).readLines() }.getOrDefault(emptyList()).mapNotNull { l -> WindowsPart.entries.firstOrNull { it.id == l.trim() } }.toSet()
+        internal fun learn(folder: File, parts: Set<WindowsPart>) {
+            val all = learned(folder) + parts
+            if (parts.isNotEmpty() && all != learned(folder)) runCatching { File(folder, LEARNED).writeText(all.joinToString("\n") { it.id }) }
+        }
+        private const val LEARNED = "components.txt"
+
+        /** The Windows components a game gets: the user's choice, or what its files ask for and what earlier starts have shown. */
         fun windowsParts(game: GameEntry): Set<WindowsPart> {
             game.windowsParts?.let { return it }
             val wine = Components.chosen(PartType.WINE, game.parts[PartType.WINE]) ?: return emptySet()
             val exe = File(game.exe)
             val builtin = if (ExeInfo.is64Bit(exe) == false) "i386-windows" to "syswow64" else wine.kind.windows to "system32"
-            return WindowsPart.needed(exe) { File(wine.dir, "lib/wine/${builtin.first}/$it").isFile || File(Paths.files, "extras/${builtin.second}/$it").isFile }
+            return WindowsPart.needed(exe) { File(wine.dir, "lib/wine/${builtin.first}/$it").isFile || File(Paths.files, "extras/${builtin.second}/$it").isFile } + learned(game.folder)
         }
 
-        /** The files Bannerlator's "Prefer game-folder DLLs" is for, where a game brings them; graphics ones are DXVK's. */
-        internal fun besideGame(dir: File?): List<String> {
-            val here = dir?.list().orEmpty().map { it.lowercase() }.toSet()
-            return listOf("version", "winmm", "dinput", "dinput8", "dsound", "xinput1_3", "msacm32", "dbghelp", "winhttp").filter { "$it.dll" in here && !(it == "xinput1_3" && microsofts(File(dir, "$it.dll"))) }
+        /** Microsoft's controller file where a game brings it: beside the program, or in the bin folders below, as Valve's games do. */
+        internal fun microsoftPads(dir: File?): List<File> {
+            fun File.named(vararg names: String) = listFiles().orEmpty().filter { f -> names.any { f.name.equals(it, true) } }
+            val bins = dir?.named("bin").orEmpty()
+            val folders = listOfNotNull(dir) + bins + bins.flatMap { it.named("win64", "win32", "x64") }
+            return folders.flatMap { it.named("xinput1_3.dll") }.filter(::microsofts)
         }
 
         /** Up to XMB 0.8.9.1 the app left an empty .ciopfs in every folder of a store's game. Today's Wine is faster without. */
         internal fun dropMarkers(folder: File) {
             folder.walkTopDown().maxDepth(12).filter { it.isDirectory }.take(20_000).forEach { d -> File(d, ".ciopfs").takeIf { it.isFile && it.length() == 0L }?.delete() }
-        }
-
-        /** Microsoft's controller file where a game brings it: beside the program, or in the bin folders below, as Valve's games do. */
-        internal fun microsoftPads(dir: File?): List<File> {
-            fun below(d: File, name: String) = d.listFiles().orEmpty().filter { it.isDirectory && it.name.equals(name, true) }
-            val bins = if (dir == null) emptyList() else below(dir, "bin")
-            val all = listOfNotNull(dir) + bins + bins.flatMap { b -> listOf("win64", "win32", "x64").flatMap { below(b, it) } }
-            return all.flatMap { d -> d.listFiles().orEmpty().filter { it.name.equals("xinput1_3.dll", true) && microsofts(it) } }
         }
 
         /** An original of Microsoft's, not a mod or wrapper under its name: it says so in its description. */
@@ -633,6 +650,10 @@ class Runner private constructor(private val process: Process, private val env: 
 
         /** Splits arguments at spaces, keeping "quoted parts" together. */
         fun split(text: String): List<String> = Regex("(?:[^\\s\"]|\"[^\"]*\"?)+").findAll(text).map { it.value.replace("\"", "") }.toList()
+
+        /** The start options as SteamLite takes them, in one line: those it has already, then [more]. Null: none at all. */
+        internal fun steamWords(given: String?, more: List<String>): String? =
+            (listOfNotNull(given?.takeIf { it.isNotBlank() }) + more.map { if (' ' in it) "\"$it\"" else it }).joinToString(" ").ifEmpty { null }
 
         /** Stay when the game is gone, and have nothing of the game to save. */
         val beside = setOf("steam.exe", "steamservice.exe", "steamwebhelper.exe", "steamerrorreporter.exe", "steamerrorreporter64.exe", "crashpad_handler.exe", "unitycrashhandler64.exe", "unitycrashhandler32.exe", "unitycrashhandler.exe")

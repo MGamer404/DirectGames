@@ -1,0 +1,5 @@
+<!-- Our own sign for Nexus Mods: a piece that is put in. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#E0812B" android:pathData="M24,2 L43,13 V35 L24,46 L5,35 V13 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M15,14 H19.5 L28.5,27 V14 H33 V34 H28.5 L19.5,21 V34 H15 Z" />
+</vector>

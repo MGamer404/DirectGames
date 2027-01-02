@@ -24,6 +24,7 @@
         android:allowAudioPlaybackCapture="true"
         android:largeHeap="true"
         android:appCategory="game"
+        android:isGame="true"
         android:resizeableActivity="true"
         android:requestLegacyExternalStorage="true"
         android:extractNativeLibs="true"

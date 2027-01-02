@@ -17,7 +17,7 @@ enum class PartType(val title: String, val catalogNames: Set<String>) {
     DXVK("DirectX 8-11", setOf("DXVK")),
     VKD3D("DirectX 12", setOf("VKD3D")),
     FEX("FEXCore, Box64EC, Cross86", setOf("FEXCore", "Box64EC")),
-    BOX64("Box64", setOf("WOWBox64", "WowBox64")),
+    BOX64("WowBox64", setOf("WOWBox64", "WowBox64")),
     WINE("Wine", setOf("Proton", "Wine")),
 }
 
@@ -67,6 +67,10 @@ object Components {
         if (name == EasyAntiCheat.WINE && type == PartType.WINE) EasyAntiCheat.wine?.let { return it }
         return list(type).firstOrNull { it.name == name } ?: recommended(type, phoneDriver = phoneDriver)
     }
+
+    /** The name of a choice for the pages; null if that part is gone, because then our suggestion is used. */
+    fun there(type: PartType, name: String?): String? =
+        name?.takeIf { it == PHONE_DRIVER || it == NONE || it == EasyAntiCheat.WINE || list(type).any { p -> p.name == it } }
 
     /** DirectX for a game in [wine]: a Wine made of PC programs cannot run files for ARM, so there it is our suggestion instead of those. */
     fun directX(type: PartType, own: String?, wine: Part, phoneDriver: Boolean = !Phone.current.wantsTurnip): Part? =
