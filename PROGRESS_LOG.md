@@ -6,6 +6,8 @@ Versions: the owner started the count again on 2026-12-23, 9:09 PM EST. After 0.
 ## 2027-01-01 8:30 PM EST — 0.9.1 with Nexus Mods hidden (owner: "release with Nexus hidden. everything else visible", files from there loaded by hand must work)
 - Why: Nexus Mods allows a personal key only for tests; the app must be registered first. The mail for it is written.
 - Built: Nexus.shown = false (no tab, no row under Stores, nothing asked); the code and a sign-in that is there stay. Mods.add asks the file itself what it is, so a missing or wrong ending does no harm; names such as "Fusion Fix-172-4-0-1-1767200000.zip" become "Fusion Fix 4.0.1" and can be picked without an ending, too.
+- App run 53229722498 (c36f6d20) all green. On the Odin 3 Portal: no Nexus under Mods or Stores; a file named "DG Test Mod-123-1-2-1767200000", without an ending, was picked, put into scripts, listed as "DG Test Mod 1.2", and removed again with the folder as before.
+- The owner sent the mail to Nexus Mods at 8:35 PM.
 - Later: with the ID of Nexus Mods, OAuth + PKCE in place of the key, then Nexus.shown = true. Text and picture of that part: commit before this one.
 
 ## 2027-01-01 8:26 PM EST — Logs: nothing of Nexus Mods in them (release/0.9.1)
