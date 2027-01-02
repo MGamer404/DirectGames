@@ -47,4 +47,26 @@ class NexusTest {
         Nexus.ask = { _, _, _ -> fail("nothing is to be asked"); "" }
         assertThrows(Nexus.SignedOut::class.java) { Nexus.address(Nexus.Link("x", 1, 2, null, null)) }
     }
+
+    @Test fun nothingOfTheAccountStaysInALog() {
+        fun c(s: String, strict: Boolean = false) = Scrub.line(s, strict)
+        assertEquals("nxm://gtaiv/mods/1/files/2?<redacted:link>", c("nxm://gtaiv/mods/1/files/2?key=aB3-_x&expires=1767300000&user_id=123456"))
+        assertEquals("loads https://cdn.example.com/110/2/Fix.7z?<redacted:link> now", c("loads https://cdn.example.com/110/2/Fix.7z?md5=abc&expires=17&user_id=123456 now"))
+        assertEquals("https://www.nexusmods.com/users/<redacted:account>", c("https://www.nexusmods.com/users/123456"))
+        assertEquals("https://www.nexusmods.com/gtaiv/mods/172", c("https://www.nexusmods.com/gtaiv/mods/172"))
+        assertEquals("apikey: <redacted:token>", c("apikey: a+b/c=="))
+        val key = "aBcDeFgHiJ0123456789+/aB==--QwErTyUiOp12==--ZxCvBnMqWeRtYu34=="
+        assertEquals("took <redacted:token>", c("took $key"))
+        Scrub.learn(listOf("Mod Friend", "zK9+/short=="))
+        assertEquals("signed in: <redacted:account>, <redacted:account>", c("signed in: Mod Friend, zK9+/short=="))
+        // The rules of DroidDeck that were missing here.
+        assertEquals("Cookie: <redacted:token>", c("Cookie: a=b; c=d"))
+        assertEquals("{\"access_token\":\"<redacted:token>\",\"expires_in\":5}", c("{\"access_token\":\"abcdef\",\"expires_in\":5}"))
+        assertEquals("password=\"<redacted:token>\"", c("password=\"two words\""))
+        assertEquals("wlan0 <redacted:mac> and 00:00:00:00:00:00", c("wlan0 a4:5e:60:c2:11:0f and 00:00:00:00:00:00"))
+        assertEquals("android_id=<redacted:id> serial: <redacted:id>", c("android_id=9774d56d682e549c serial: R58M12345"))
+        assertEquals("\"account_name\": \"<redacted:account>\" USERNAME=steamuser", c("\"account_name\": \"some one\" USERNAME=steamuser"))
+        // What a log is read for stays.
+        for (l in listOf("12:34:56.789 0x80070005 C:\\\\Program Files\\\\Game\\\\a.exe", "01-01 20:10:11.123  1234  5678 I DirectGames: 1280x720", "trace:file:open \"D:\\\\x?y\"", "GET https://api.example.com/v2/games 404")) assertEquals(l, c(l))
+    }
 }

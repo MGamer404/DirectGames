@@ -3,6 +3,12 @@
 Versions: the owner started the count again on 2026-12-23, 9:09 PM EST. After 0.8.3 comes 0.0.1, then 0.0.2, 0.0.3 and so on, one step each time. Android's version code stays at 23 for all of them until a stable release (owner, 9:10 PM EST); it must never go below 23, or the phone refuses the update.
 
 
+## 2027-01-01 8:26 PM EST — Logs: nothing of Nexus Mods in them (release/0.9.1, ON HOLD by the user)
+- Why: the user wants shared logs cleaned for Nexus Mods like for the stores, and like DroidDeck and Bannerlator.
+- Built: the name and key of the Nexus account are known to the scrubber; everything behind the "?" of a link, cookies, Nexus keys and member pages go; from DroidDeck: values in quotes, network card addresses, serial numbers, account names. Older logs are cleaned again (RULES 3).
+- Check: the new lines tried with Java here; 35,301 lines of real logs from the Odin contain nothing for the new rules, so they stay readable.
+- Open: 0.9.1 is NOT released ("maybe wait on the release"). Then: green run of this branch, main, release.yml with that run.
+
 ## 2027-01-01 — Release 0.9.1 (owner, 8:20 PM EST: "just release 0.9.1", asked about Nexus Mods: "Release it with Nexus")
 - Version code 51; release text with three new pictures (the owner's own recording and screenshots), README gone through.
 - The owner knows that Nexus Mods wants apps for the public registered with them first; the mail goes out with the release.

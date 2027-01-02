@@ -335,13 +335,14 @@ One tap packs them for a bug report, in a game's options (Game > Share log), in 
 <details>
 <summary><b>🔒 What is taken out before you share them</b></summary>
 
-**They are cleaned before you can share them.** Every file goes through a scrubber first, with the same rules as in Bannerlator. It puts a mark such as `<redacted:token>` in place of:
+**They are cleaned before you can share them.** Every file goes through a scrubber first, with the rules of Bannerlator and DroidDeck. It puts a mark such as `<redacted:token>` in place of:
 
 - sign-in tokens, tickets, session and API keys, passwords and Steam Guard codes
-- account and display names of your stores
+- account and display names of your stores and of Nexus Mods
+- everything behind the `?` of a web link, such as the keys of downloads, and cookies
 - Steam numbers and account numbers (the middle is hidden)
 - mail addresses
-- the phone's own network addresses, at home and on the internet
+- the phone's own network addresses, at home and on the internet, its serial number and the numbers of its network parts
 
 File paths, times, game numbers and error codes stay, because they are what a log is read for. A path can contain a name you gave a folder, so have a look if that matters to you.
 

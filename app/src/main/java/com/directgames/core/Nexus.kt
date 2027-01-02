@@ -51,6 +51,8 @@ object Nexus {
     /** Reads what is kept; not for the main thread. */
     fun load(c: android.content.Context? = null) { c?.let { version = it.packageManager.getPackageInfo(it.packageName, 0).versionName.orEmpty() }; val v = vault.read(); account = v.optString("name").ifEmpty { null }; pays = v.optBoolean("pays") }
     val signedIn get() = account != null
+    /** What must not be in a log: the name and the key. */
+    fun own(): List<String> = vault.read().let { v -> listOf(v.optString("name"), v.optString("key")) }.filter { it.isNotEmpty() }
 
     /** Keys are long and have no spaces; [text] may be all of a page. The newer ones consist of three parts. */
     fun keys(text: String): List<String> = Regex("""[A-Za-z0-9+/=_-]{60,600}""").findAll(text).map { it.value }.filter { k -> k.any { it.isDigit() } && k.any { it.isUpperCase() } && k.any { it.isLowerCase() } }.distinct().sortedByDescending { "--" in it }.take(4).toList()
