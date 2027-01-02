@@ -43,6 +43,15 @@ internal fun SteamAccountsSheet(activity: MainActivity, onClose: () -> Unit) {
     }
     // While another one signs in: who was in use before.
     var before by remember { mutableStateOf<String?>(null) }
+    // An expired account that is to sign in again.
+    var signIn by remember { mutableStateOf<SteamAccounts.Account?>(null) }
+    signIn?.let { a ->
+        SignInSheet(activity, StoreId.STEAM, { signIn = null }, prefill = a.login) {
+            signIn = null; onClose()
+            activity.lifecycleScope.launch(Dispatchers.IO) { Shelf.signedIn(StoreId.STEAM) }
+        }
+        return
+    }
     before?.let { was ->
         SignInSheet(activity, StoreId.STEAM, { before = null; change(activity, { SteamAccounts.use(was.ifEmpty { null }) }) {} }) {
             before = null; onClose()
@@ -52,7 +61,8 @@ internal fun SteamAccountsSheet(activity: MainActivity, onClose: () -> Unit) {
     }
     Sheet("Steam accounts", onClose) {
         val (accounts, current) = kept ?: run { LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp)); return@Sheet }
-        for (a in accounts) Line(a.name, if (a.id == current) "In use" else null, chosen = a.id == current) {
+        for (a in accounts) if (a.expired) Line(a.name, "Sign in") { signIn = a }
+        else Line(a.name, if (a.id == current) "In use" else null, chosen = a.id == current) {
             if (a.id != current) change(activity, { SteamAccounts.use(a.id) }, onClose)
         }
         Line("Add account") { change(activity, { SteamAccounts.use(null) }) { before = current } }
@@ -67,7 +77,7 @@ internal fun SteamAccountsSheet(activity: MainActivity, onClose: () -> Unit) {
 internal fun KeptSteamAccounts(onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val kept by produceState(emptyList<SteamAccounts.Account>()) {
-        value = withContext(Dispatchers.IO) { runCatching { if (SteamAccounts.current().isEmpty()) SteamAccounts.list() else emptyList() }.getOrDefault(emptyList()) }
+        value = withContext(Dispatchers.IO) { runCatching { if (SteamAccounts.current().isEmpty()) SteamAccounts.list().filter { !it.expired } else emptyList() }.getOrDefault(emptyList()) }
     }
     for (a in kept) Line(Words.of("Use {}", a.name)) {
         scope.launch { if (withContext(Dispatchers.IO) { runCatching { SteamAccounts.use(a.id) } }.isSuccess) onDone() }

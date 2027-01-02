@@ -60,12 +60,12 @@ fn app(args: &Value) -> Res<u32> { args["app"].as_u64().map(|n| n as u32).or_els
 
 impl Shop for Steam {
     fn account(&self) -> Option<String> {
-        if !self.s.signed_in() { return None; }
+        if !self.s.signed_in() || self.s.check().is_err() { return None; }
         Some([self.s.text("persona"), self.s.text("name")].into_iter().find(|n| !n.is_empty()).unwrap_or_else(|| "Steam".into()))
     }
     fn sign_in(&self) -> SignIn { SignIn::Steam }
     fn sign_out(&self) { self.s.forget(); self.s.drop_line(); self.social.forget(); }
-    fn owned(&self) -> Res<Vec<Owned>> { let o = self.lib.owned(&self.s)?; self.s.renew(); Ok(o) }
+    fn owned(&self) -> Res<Vec<Owned>> { let o = self.lib.owned(&self.s)?; self.s.renew()?; Ok(o) }
     fn offer(&self, game: &Owned, language: Option<&str>) -> Res<Offer> { install::offer(&self.s, &self.lib, install::app(game)?, &info::Build::read(&game.data), language) }
     fn install(&self, game: &Owned, wish: &Wish, task: &dyn Task) -> Res<Installed> { install::install(&self.s, &self.lib, install::app(game)?, &info::Build::read(&game.data), wish, task) }
     fn newest(&self, game: &Owned) -> Res<Option<String>> {
@@ -102,7 +102,8 @@ impl Shop for Steam {
             "say" => self.social.say(s, social::friend(&args["id"])?, &text(args, "text")),
             // Whether the connection stands; "connect" makes it first.
             "connect" | "status" => {
-                if what == "connect" && s.signed_in() && !s.is_aside() { s.line()?; }
+                if s.signed_in() { s.check()?; if what == "connect" && !s.is_aside() { s.line()?; } }
+                else if s.expired() { return Err(super::Wrong::SignedOut); }
                 Ok(json!(if s.is_aside() { "game" } else if s.online() { "online" } else { "offline" }))
             }
             "social" => { let on = args["on"].as_bool().unwrap_or(false); if s.is_aside() { s.keep(json!({ "social": on })); self.tell_running(on); return Ok(Value::Null); } self.social.switch(s, on) }
@@ -121,8 +122,8 @@ impl Shop for Steam {
             "ticket" => self.ticket(app(args)?),
             // The only answer with the token in it; for the start of Steam's own client.
             "launch" => {
-                if !s.signed_in() { return Err(super::Wrong::SignedOut); }
-                if s.online() { s.renew(); }
+                s.check()?;
+                if s.online() { s.renew()?; }
                 Ok(json!({ "name": s.text("name"), "id": s.text("id"), "token": s.text("token") }))
             }
             // Whether a game can start with Steam's client but without its servers.

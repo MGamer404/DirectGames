@@ -147,8 +147,8 @@ fun StoresPage(activity: MainActivity, onGames: (StoreId) -> Unit) {
 
 /** Signing in without leaving the app: Steam in a form of ours, the others on their own page in our panel. */
 @Composable
-fun SignInSheet(activity: MainActivity, id: StoreId, onClose: () -> Unit, onDone: () -> Unit) {
-    if (id == StoreId.STEAM) { SteamSignIn(onClose, onDone); return }
+fun SignInSheet(activity: MainActivity, id: StoreId, onClose: () -> Unit, /** Steam's account name to fill in, for one that signs in again. */ prefill: String? = null, onDone: () -> Unit) {
+    if (id == StoreId.STEAM) { SteamSignIn(onClose, onDone, prefill); return }
     if (id == StoreId.XBOX) { XboxSignIn(onClose, onDone); return }
     val scope = rememberCoroutineScope()
     var problem by remember { mutableStateOf<String?>(null) }
@@ -284,11 +284,11 @@ private fun TalkingPage(p: JSONObject, modifier: Modifier, onView: (WebView?) ->
 
 /** Steam: a code for its phone app, or name and password. */
 @Composable
-private fun SteamSignIn(onClose: () -> Unit, onDone: () -> Unit) {
+private fun SteamSignIn(onClose: () -> Unit, onDone: () -> Unit, prefill: String? = null) {
     val steam = Shelf.store(StoreId.STEAM)
     val scope = rememberCoroutineScope()
-    var tab by remember { mutableIntStateOf(0) }
-    var name by remember { mutableStateOf("") }
+    var tab by remember { mutableIntStateOf(if (prefill != null) 1 else 0) }
+    var name by remember { mutableStateOf(prefill.orEmpty()) }
     var password by remember { mutableStateOf("") }
     var guard by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf("") }

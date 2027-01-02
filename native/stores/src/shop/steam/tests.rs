@@ -48,6 +48,7 @@ struct World {
     begun: AtomicU32,
     logons: AtomicU32,
     refuse: AtomicU32,
+    renew: AtomicU32,
     status: Mutex<Vec<u64>>,
     key: rsa::RsaPrivateKey,
     push: Mutex<Option<mpsc::Sender<Cmd>>>,
@@ -58,7 +59,7 @@ type Reply = (EMsg, i32, Vec<u8>);
 impl World {
     fn new() -> Arc<World> {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let w = Arc::new(World { web: l.local_addr().unwrap().to_string(), files: Default::default(), loads: Default::default(), apps: Default::default(), cloud: Default::default(), batches: Default::default(), stored: Default::default(), code_given: Default::default(), code_wrong: Default::default(), polls: Default::default(), begun: Default::default(), logons: Default::default(), refuse: Default::default(), status: Default::default(), key: rsa::RsaPrivateKey::new(&mut rand::thread_rng(), 1024).unwrap(), push: Default::default() });
+        let w = Arc::new(World { web: l.local_addr().unwrap().to_string(), files: Default::default(), loads: Default::default(), apps: Default::default(), cloud: Default::default(), batches: Default::default(), stored: Default::default(), code_given: Default::default(), code_wrong: Default::default(), polls: Default::default(), begun: Default::default(), logons: Default::default(), refuse: Default::default(), renew: Default::default(), status: Default::default(), key: rsa::RsaPrivateKey::new(&mut rand::thread_rng(), 1024).unwrap(), push: Default::default() });
         let me = w.clone();
         std::thread::spawn(move || for c in l.incoming().flatten() { let me = me.clone(); std::thread::spawn(move || me.serve(c)); });
         w
@@ -141,6 +142,7 @@ impl World {
             }
             "Authentication.UpdateAuthSessionWithSteamGuardCode" => if word(f, 3) == "GOOD1" { *self.code_given.lock().unwrap() = true; good(vec![]) } else { self.code_wrong.fetch_add(1, Ordering::Relaxed); (65, vec![]) },
             "Authentication.BeginAuthSessionViaQR" => good(pb(|w| { w.uint64_field(1, 56); w.string_field(2, "https://s.team/q/1"); w.bytes_field(3, b"rq"); w.tag(4, WireType::Fixed32); w.raw_bytes(&0.2f32.to_le_bytes()); })),
+            "Authentication.GenerateAccessTokenForApp" => { let no = self.renew.load(Ordering::Relaxed); if no > 0 { (no, vec![]) } else { good(pb(|w| w.string_field(2, &token()))) } }
             "Authentication.PollAuthSessionStatus" => {
                 let n = self.polls.fetch_add(1, Ordering::Relaxed);
                 if num(f, 1) == 55 && !*self.code_given.lock().unwrap() { return good(vec![]); }
@@ -201,7 +203,8 @@ impl World {
 /// The file's name in an upload question, wherever it stands.
 fn name_in(b: &[u8]) -> String { fields(b).into_values().filter_map(|v| String::from_utf8(v).ok()).find(|t| t.contains("sav") || t.contains("dat")).unwrap() }
 fn zip(b: &[u8]) -> Vec<u8> { let mut o = vec![]; for x in [0x0403_4b50u32.to_le_bytes().to_vec(), vec![20, 0, 0, 0, 0, 0, 0, 0, 0, 0], crc32(b).to_le_bytes().to_vec(), (b.len() as u32).to_le_bytes().to_vec(), (b.len() as u32).to_le_bytes().to_vec(), vec![1, 0, 0, 0], b"z".to_vec(), b.to_vec()] { o.extend(x); } o }
-fn token() -> String { format!("x.{}.y", crate::base64::encode(format!("{{\"sub\":\"{ME}\",\"exp\":99999999999}}").as_bytes())) }
+fn token() -> String { token_until(99999999999) }
+fn token_until(exp: u64) -> String { format!("x.{}.y", crate::base64::encode(format!("{{\"sub\":\"{ME}\",\"exp\":{exp}}}").as_bytes())) }
 
 enum Cmd { Up, In(Vec<u8>), Out(EMsg, Vec<u8>), Down }
 /// The line to the made-up Steam. Like the real one it answers from a thread of its own.
@@ -319,6 +322,45 @@ fn a_dead_sign_in_is_noticed_and_a_pause_is_not_one() {
     w.refuse.store(5, Ordering::Relaxed);
     assert_eq!(s.owned().err(), Some(Wrong::SignedOut));
     assert_eq!((s.account(), &vault.0.lock().unwrap()["token"]), (None, &json!("")));
+    assert_eq!(vault.0.lock().unwrap()["expired"], json!(true));
+}
+
+#[test]
+fn an_expired_token_is_dropped_at_once() {
+    let w = World::new();
+    // Steam says Expired (27): no second try, no pause.
+    let (s, vault) = steam(&w, true);
+    w.refuse.store(27, Ordering::Relaxed);
+    assert_eq!(s.owned().err(), Some(Wrong::SignedOut));
+    let v = vault.0.lock().unwrap().clone();
+    assert_eq!((v["token"].as_str(), v["expired"].as_bool(), s.account()), (Some(""), Some(true), None));
+    // The token itself says so, even with no server answering.
+    let (s, vault) = steam(&w, true);
+    vault.0.lock().unwrap()["token"] = json!(token_until(1));
+    assert_eq!(s.account(), None);
+    let v = vault.0.lock().unwrap().clone();
+    assert_eq!((v["token"].as_str(), v["expired"].as_bool()), (Some(""), Some(true)));
+    // Launch does not hand out an expired token either.
+    let (s, vault) = steam(&w, true);
+    vault.0.lock().unwrap()["token"] = json!(token_until(1));
+    assert_eq!(call(&s, "launch", &json!({}), &Quiet::default()).err(), Some(Wrong::SignedOut));
+    assert_eq!(vault.0.lock().unwrap()["token"], json!(""));
+}
+
+#[test]
+fn a_renewal_refused_as_expired_or_revoked_signs_out() {
+    for result in [26, 27] {
+        let w = World::new();
+        let (s, vault) = steam(&w, true);
+        let soon = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + 1000;
+        let near = crate::base64::encode(format!("{{\"sub\":\"{ME}\",\"exp\":{soon}}}").as_bytes());
+        vault.0.lock().unwrap()["token"] = json!(format!("x.{near}.y"));
+        w.renew.store(result, Ordering::Relaxed);
+        // The list itself came; the token only lives a little longer and Steam will not renew it.
+        assert_eq!(s.owned().err(), Some(Wrong::SignedOut));
+        let v = vault.0.lock().unwrap().clone();
+        assert_eq!((v["token"].as_str(), v["expired"].as_bool()), (Some(""), Some(true)));
+    }
 }
 
 #[test]
