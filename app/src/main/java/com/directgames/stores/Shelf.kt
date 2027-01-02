@@ -61,21 +61,57 @@ object Shelf {
     /** Reads those once more; true when there were any. */
     fun again(): Boolean { val now = failed.filter { it in accounts }; now.forEach { refresh(it) }; return now.isNotEmpty() }
 
+    /** Reads a store's games; tests put a slow one here to hold a refresh in the middle. */
+    internal var fetch: (Store) -> List<Owned> = { it.owned() }
+
     fun refresh(only: StoreId? = null) {
         for (s in stores) if ((only == null || s.id == only) && s.id in accounts) {
-            reading[s.id] = true
-            try {
-                val list = s.owned().sortedBy { it.title.lowercase() }
-                file(s.id).apply { parentFile!!.mkdirs() }.writeText(JSONArray(list.map { it.json }).toString())
-                owned[s.id] = list
-                problems.remove(s.id); failed -= s.id
-            } catch (e: SignedOut) { problems[s.id] = e.message ?: "" }
-            catch (e: Exception) { problems[s.id] = e.message ?: "No connection"; failed += s.id }
-            finally { reading.remove(s.id) }
+            if (s.id == StoreId.STEAM) refreshSteam() else refreshOne(s)
         }
     }
 
-    fun signedIn(id: StoreId) { store(id).account?.let { accounts[id] = it }; if (id == StoreId.STEAM) SteamAccounts.remember(); refresh(id) }
+    private fun refreshOne(s: Store) {
+        reading[s.id] = true
+        try {
+            val list = fetch(s).sortedBy { it.title.lowercase() }
+            file(s.id).apply { parentFile!!.mkdirs() }.writeText(JSONArray(list.map { it.json }).toString())
+            owned[s.id] = list
+            problems.remove(s.id); failed -= s.id
+        } catch (e: SignedOut) { problems[s.id] = e.message ?: "" }
+        catch (e: Exception) { problems[s.id] = e.message ?: "No connection"; failed += s.id }
+        finally { reading.remove(s.id) }
+    }
+
+    /** Steam's list belongs to the account it was read for: if another one took over meanwhile, it is not kept. */
+    private fun refreshSteam() {
+        val id = StoreId.STEAM
+        val (who, at) = synchronized(SteamAccounts) { SteamAccounts.current() to SteamAccounts.generation }
+        if (who.isEmpty()) return
+        reading[id] = true
+        try {
+            val list = fetch(store(id)).sortedBy { it.title.lowercase() }
+            val text = JSONArray(list.map { it.json }).toString()
+            synchronized(SteamAccounts) {
+                if (SteamAccounts.generation == at && SteamAccounts.current() == who) {
+                    SteamAccounts.writeGames(who, text)
+                    owned[id] = list
+                    problems.remove(id); failed -= id
+                }
+            }
+        } catch (e: SignedOut) {
+            synchronized(SteamAccounts) { if (SteamAccounts.generation == at && SteamAccounts.current() == who) problems[id] = e.message ?: "" }
+        } catch (e: Exception) {
+            synchronized(SteamAccounts) {
+                if (SteamAccounts.generation == at && SteamAccounts.current() == who) { problems[id] = e.message ?: "No connection"; failed += id }
+            }
+        } finally { reading.remove(id) }
+    }
+
+    fun signedIn(id: StoreId) {
+        if (id == StoreId.STEAM) synchronized(SteamAccounts) { SteamAccounts.remember(); SteamAccounts.changed() }
+        store(id).account?.let { accounts[id] = it }
+        refresh(id)
+    }
 
     /** Another account is in use, or none: its name and list take the place of the last one's. */
     internal var name: (StoreId) -> String? = { store(it).account }
@@ -90,7 +126,10 @@ object Shelf {
 
     fun signOut(id: StoreId) {
         // Signing out forgets the account; the others that are kept stay.
-        if (id == StoreId.STEAM) SteamAccounts.current().takeIf { it.isNotEmpty() }?.let { SteamAccounts.forget(it) }
+        if (id == StoreId.STEAM) synchronized(SteamAccounts) {
+            SteamAccounts.current().takeIf { it.isNotEmpty() }?.let { SteamAccounts.forget(it) }
+            SteamAccounts.changed()
+        }
         runCatching { store(id).signOut() }
         accounts.remove(id); owned.remove(id); problems.remove(id)
         file(id).delete()
