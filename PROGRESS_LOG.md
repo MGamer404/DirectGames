@@ -3,6 +3,9 @@
 Versions: the owner started the count again on 2026-12-23, 9:09 PM EST. After 0.8.3 comes 0.0.1, then 0.0.2, 0.0.3 and so on, one step each time. Android's version code stays at 23 for all of them until a stable release (owner, 9:10 PM EST); it must never go below 23, or the phone refuses the update.
 
 
+## 2027-01-01 — Release 0.9.1 (owner, 8:20 PM EST: "just release 0.9.1", asked about Nexus Mods: "Release it with Nexus")
+- Version code 51; release text with three new pictures (the owner's own recording and screenshots), README gone through.
+- The owner knows that Nexus Mods wants apps for the public registered with them first; the mail goes out with the release.
 ## 2027-01-01 — Nexus Mods, MERGED (8:20 PM EST, the owner's word; not released)
 - Owner, 6:07 and 6:09 PM: a tab under Mods for Nexus: sign in, find, load, use and remove mods; "build it on a new branch off main. put the login under stores". He has a free account.
 - Our own client on Nexus Mods' public data (core/Nexus.kt), nothing of Vortex in it. Looking around needs no account; loading needs the user's key (Stores > Nexus Mods). Members who do not pay press the site's own button in a page of ours, which hands over an nxm link.
