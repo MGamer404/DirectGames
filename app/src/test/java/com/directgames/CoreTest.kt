@@ -535,6 +535,14 @@ class CoreTest {
         assertEquals("nothing came from a controller", said.last())
     }
 
+    @Test fun `what a mod loads by name is fetched, too`() {
+        val d = temp.newFolder("iv"); val exe = File(d, "GTAIV.exe").apply { writeBytes(program("d3d9.dll")) }
+        val asi = File(d, "plugins/Fusion.asi").apply { parentFile!!.mkdirs(); writeBytes(program("KERNEL32.dll") + "x D3DX9_43.dll y".toByteArray(Charsets.UTF_16LE)) }
+        assertEquals(setOf("d3dx9_43.dll"), Mods.asks(asi)); assertEquals(setOf(WindowsPart.DIRECT3D), WindowsPart.needed(exe) { true })
+        // Switched off it asks for nothing.
+        asi.renameTo(File(d, "plugins/Fusion.asi.off")); assertEquals(emptySet<WindowsPart>(), WindowsPart.needed(exe) { true })
+    }
+
     @Test fun `a dot net program is known by its header`() {
         val plain = File(temp.root, "plain.exe").apply { writeBytes(program("KERNEL32.dll")) }
         val net = File(temp.root, "net.exe").apply { writeBytes(program("mscoree.dll").also { java.nio.ByteBuffer.wrap(it).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(88 + 96 + 14 * 8, 0x1100) }) }

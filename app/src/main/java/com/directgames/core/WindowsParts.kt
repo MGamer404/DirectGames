@@ -124,9 +124,13 @@ enum class WindowsPart(val title: String, val id: String, val bytes: Long, val s
         fun needed(exe: File, has: (String) -> Boolean): Set<WindowsPart> {
             // Many games start through a small program that opens the real one deeper inside.
             val programs = listOf(exe) + exe.parentFile?.let { d -> GameFinder.programs(d, 4) }.orEmpty().filter { it != exe }.sortedByDescending { it.length() }.take(5)
-            val beside = programs.mapNotNull { it.parentFile }.distinct().flatMap { d -> d.listFiles().orEmpty().filter { it.isFile && it.extension.equals("dll", true) } }
+            val folders = programs.mapNotNull { it.parentFile }.distinct()
+            val beside = folders.flatMap { d -> d.listFiles().orEmpty().filter { it.isFile && it.extension.equals("dll", true) } }
+            // What mods name counts, too: Fusion Fix for Grand Theft Auto IV draws with Microsoft's DirectX helpers, which the game
+            // itself does not use, and with Wine's it stands still behind a message nobody sees.
+            val mods = folders.flatMap { Mods.plugins(it) }
             val there = beside.map { it.name.lowercase() }.toSet()
-            val named = (beside.take(120) + programs).associate { it.name.lowercase() to ExeInfo.imports(it) }
+            val named = (beside.take(120) + programs).associate { it.name.lowercase() to ExeInfo.imports(it) } + mods.take(40).associate { it.name.lowercase() to ExeInfo.imports(it) + Mods.asks(it) }
             val all = named.values.flatten().toSet()
             // A game may be no .NET program itself but load a helper that is one (Hades, its error reporter).
             // Only one that another file asks for by name: what merely lies there may never be used.

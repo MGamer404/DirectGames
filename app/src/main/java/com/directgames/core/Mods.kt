@@ -52,6 +52,18 @@ object Mods {
         return (here(dir, libraries) + unreal(dir).flatMap { here(it, libraries - "dbghelp") }).distinct()
     }
 
+    /** The .asi files in use in [dir] and where their loaders look for them. */
+    fun plugins(dir: File): List<File> = (listOf(dir) + listOf("scripts", "plugins", "update").mapNotNull { dir.at(it)?.takeIf(File::isDirectory) }).flatMap { d -> d.listFiles().orEmpty().filter { it.isFile && it.extension.equals("asi", true) } }
+
+    private val helpers = Regex("(?i)d3d(?:x9|x10|x11|compiler)_\\d\\d\\.dll")
+    private val asked = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+    /** Microsoft's DirectX helpers a mod loads by name while it runs; its header does not tell of them. */
+    fun asks(f: File): Set<String> = asked.getOrPut("${f.path} ${f.length()} ${f.lastModified()}") {
+        if (f.length() > 64_000_000) return@getOrPut emptySet()
+        // Names with two bytes for each letter become plain ones without the zeros.
+        runCatching { val t = String(f.readBytes(), Charsets.ISO_8859_1); (helpers.findAll(t) + helpers.findAll(t.replace("\u0000", ""))).map { it.value.lowercase() }.toSet() }.getOrDefault(emptySet())
+    }
+
     /** One file with a switch. [file]: where it lies when it is on. */
     class Switch(val file: File, val on: Boolean) { val name: String get() = file.name }
 
