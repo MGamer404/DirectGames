@@ -3,13 +3,14 @@
 Versions: the owner started the count again on 2026-12-23, 9:09 PM EST. After 0.8.3 comes 0.0.1, then 0.0.2, 0.0.3 and so on, one step each time. Android's version code stays at 23 for all of them until a stable release (owner, 9:10 PM EST); it must never go below 23, or the phone refuses the update.
 
 
-## 2027-01-01 — Nexus Mods (feat/nexus, off main with feat/mods in it; not on main)
+## 2027-01-01 — Nexus Mods, MERGED (8:20 PM EST, the owner's word; not released)
 - Owner, 6:07 and 6:09 PM: a tab under Mods for Nexus: sign in, find, load, use and remove mods; "build it on a new branch off main. put the login under stores". He has a free account.
 - Our own client on Nexus Mods' public data (core/Nexus.kt), nothing of Vortex in it. Looking around needs no account; loading needs the user's key (Stores > Nexus Mods). Members who do not pay press the site's own button in a page of ours, which hands over an nxm link.
 - The browser for it has a profile of its own, because the stores' sign-ins clear all cookies.
 - Added mods can be switched off and on (their files move into .directgames-mods/N/files); .7z and .rar (native/stores/src/packs.rs; rar-reader, BSD-2-Clause); Mods.places finds the folder for many kinds of mods (Unreal paks, Skyrim's Data, BepInEx, programs in bin/x64). FOMOD installers are refused.
 - PROVEN by the owner on the Odin, 7:17 PM, with a free account: Fusion Fix for Grand Theft Auto IV, 156 files into the right folder (the game starts through a small program above it: Mods.program), loaded by the game.
 - It then stood still at the intro. Read from outside (registers FEX keeps, the 32-bit stack): the drawing thread was in a MessageBox of the mod, "Writing fx_2_0 sampler objects initializers is not implemented", from Wine's own d3dx9_43; the main thread waited for it, and nobody saw the message. With Microsoft's DirectX helpers the intro plays, 60 a second. The mod loads that file by name, so Mods.asks looks for such names in .asi files. Open: a message box of a full-screen game should be seen.
+- The owner plays Grand Theft Auto IV with Fusion Fix, 8:10 to 8:17 PM: intro, driving, the mod's own settings in the menu, 74 to 155 pictures a second. App run 53226065160 (b2f342e7), all green. Main before: refs/backup/20270101/main-before-nexus.
 - BEFORE A RELEASE: the app must be registered with Nexus Mods (support@nexusmods.com, with a test build); a personal key is only for testing.
 ## 2027-01-01 — Films of older games with WMA Pro sound start, MERGED (6:59 PM EST, the owner's word; not released)
 - Why: Super Street Fighter IV - Arcade Edition (32-bit, DirectX 9) stayed black after its first screens: its opening film (dlc/04_ae2/movie/opening/opening.wmv, WMA Pro, 6 channels) never started.
