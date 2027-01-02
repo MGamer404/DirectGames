@@ -2,6 +2,7 @@ package com.directgames
 
 import com.directgames.core.GameEntry
 import com.directgames.core.Nexus
+import com.directgames.core.Scrub
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
