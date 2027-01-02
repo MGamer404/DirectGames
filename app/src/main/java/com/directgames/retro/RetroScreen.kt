@@ -281,14 +281,14 @@ class RetroScreen : PlayScreen() {
     /** The size the engine's picture has when something is still to be done with it: its own, or the display's when it is only to be moved. */
     private fun drawn(): Pair<Int, Int> {
         val (w, h) = view.width to view.height
-        val l = entry?.look ?: Look()
+        val l = entry?.look?.general() ?: Look()
         if (l.scaling == 0 || stats[4] <= 0) return maxOf(w, 64) to maxOf(h, 64)
         // An upscaler starts from what the console has drawn, in the shape it is shown.
         val high = (stats[5].toInt() / if (split) 2 else 1).coerceIn(144, maxOf(h, 144)); return ((high * w.toFloat() / maxOf(h, 1)).roundToInt() / 2 * 2).coerceAtLeast(64) to high / 2 * 2
     }
 
     private fun route(first: Boolean = false) {
-        val l = entry?.look ?: return
+        val l = entry?.look?.general() ?: return
         val hz = second.display?.refreshRate ?: 60f
         val shown = shown
         runCatching { worker.execute { synchronized(way) {

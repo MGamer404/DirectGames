@@ -390,6 +390,10 @@ fun SettingsPage(activity: MainActivity, files: (() -> Unit) -> Unit) {
                         if (remember { SecondScreen.any(activity) } || Settings.second != SecondScreen.AUTO) Pick("Second screen", SECONDS, Settings.second) { Settings.second = it; version++ }
                         SizePick(Settings.size, Runner.usual(), { open = "size" }) { Settings.size = it; version++ }
                         LimitPick(Settings.limit, null, Look(), 0, remember { rates(activity) }) { Settings.limit = it ?: 0; version++ }
+                        if (Settings.xmb) {
+                            Pick("Upscaling", Look.SCALING.map { (id, name) -> Option(name, id) }, Settings.upscaler) { Settings.upscaler = it; version++ }
+                            if (Settings.upscaler in Look.SHARPENING) Pick("Sharpness", percents(0, 25, 50, 75, 100), Settings.sharpness) { Settings.sharpness = it; version++ }
+                        }
                         if (remember { Hdr.possible(activity) }) Line("HDR", onOff(Settings.hdr)) { Settings.hdr = !Settings.hdr; version++ }
                         Pick("HUD", Hud.sizes.map { Option(Hud.name(it), it) }, Settings.hud) { Settings.hud = it; version++ }
                         }
@@ -557,7 +561,7 @@ fun GameOptions(activity: MainActivity, start: GameEntry, onClose: () -> Unit, /
                     SizePick(game.size, Runner.unsaid(game), { open = "size" }) { v -> keep { it.copy(size = v) } }
                     GameTurnPick(game.turn) { v -> keep { it.copy(turn = v) } }
                     if (remember { SecondScreen.any(activity) } || game.second != null) GameSecondPick(game.second) { v -> keep { it.copy(second = v) } }
-                    PictureLines(game.shape, game.look, { v -> keep { it.copy(shape = v) } }) { l -> keep { it.copy(look = l) } }
+                    PictureLines(game.shape, game.look, { v -> keep { it.copy(shape = v) } }, asSettings = true) { l -> keep { it.copy(look = l) } }
                     LimitPick(game.limit, Settings.limit, game.look, game.hz, rates) { v -> keep { it.copy(limit = v) } }
                     MadeLines(game.look, adding, { open = "lossless" }) { l -> keep { it.with(l) } }
                     RefreshPick(game.hz, rates) { v -> keep { it.copy(hz = v) } }
@@ -664,7 +668,7 @@ private fun MacOptions(activity: MainActivity, game: GameEntry, rates: List<Floa
             }
             "Screen" -> {
                 SizePick(game.size, Runner.unsaid(game), { open("size") }) { v -> keep { it.copy(size = v) } }
-                PictureLines(game.shape, game.look, { v -> keep { it.copy(shape = v) } }) { l -> keep { it.copy(look = l) } }
+                PictureLines(game.shape, game.look, { v -> keep { it.copy(shape = v) } }, asSettings = true) { l -> keep { it.copy(look = l) } }
                 LimitPick(game.limit, Settings.limit, game.look, game.hz, rates) { v -> keep { it.copy(limit = v) } }
                 MadeLines(game.look, adding, { open("lossless") }) { l -> keep { it.with(l) } }
                 RefreshPick(game.hz, rates) { v -> keep { it.copy(hz = v) } }

@@ -240,11 +240,12 @@ fun RowScope.LookQuicks(look: Look, onMore: (String) -> Unit, set: (Look) -> Uni
     var made by remember { mutableIntStateOf(0) }
     var scaling by remember { mutableIntStateOf(0) }
     if (look.made != 0) SideEffect { made = look.made }
-    if (look.scaling != 0) SideEffect { scaling = look.scaling }
+    val shown = look.general()
+    if (shown.scaling != 0) SideEffect { scaling = shown.scaling }
     Quick("Frame generation", if (look.made == 0) "Off" else "${Look.MADE[look.made]} ×${look.times}", look.made != 0, { onMore("Frames") }) {
         set(look.copy(made = if (look.made != 0) 0 else if (made != 0) made else if (Lossless.there) Look.LSFG else Look.WFG))
     }
-    Quick("Upscaling", Look.SCALING[look.scaling] ?: "Off", look.scaling != 0, { onMore("Picture") }) { set(look.copy(scaling = if (look.scaling != 0) 0 else if (scaling != 0) scaling else 3)) }
+    Quick("Upscaling", Look.SCALING[shown.scaling] ?: "Off", shown.scaling != 0, { onMore("Picture") }) { set(look.copy(scaling = if (shown.scaling != 0) 0 else if (scaling != 0) scaling else 3, sharpness = shown.sharpness, own = true)) }
 }
 
 private const val PAST = 80

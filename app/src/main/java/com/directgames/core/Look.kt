@@ -24,7 +24,12 @@ data class Look(
     val detail: Int = 80,
     /** LSFG: 0 = automatic, 1 = 3.1, 2 = 4. */
     val model: Int = 0,
+    /** The upscaler or its sharpness was chosen here, "Off" too; else [general] takes them from Settings. */
+    val own: Boolean = false,
 ) {
+    /** This choice, with the upscaler of Settings where none was made here. Settings offer one in the XMB look only. */
+    fun general() = if (own || scaling != 0 || sharpness != 50 || !Settings.xmb) this else copy(scaling = Settings.upscaler, sharpness = Settings.sharpness)
+
     /** In the order native/dgscreen reads them. */
     fun values(made: Int = this.made) = floatArrayOf(
         scaling.toFloat(), sharpness.toFloat(), sharpen.toFloat(), deband.toFloat(), on(hdr), on(fxaa), on(toon), on(crt), on(ntsc),
@@ -42,13 +47,14 @@ data class Look(
         b("hdr", hdr); b("fxaa", fxaa); b("toon", toon); b("crt", crt); b("ntsc", ntsc)
         n("brightness", brightness, d.brightness); n("contrast", contrast, d.contrast); n("gamma", gamma, d.gamma); n("saturation", saturation, d.saturation)
         n("made", made, d.made); n("times", times, d.times); n("detail", detail, d.detail); n("model", model, d.model)
+        b("own", own)
     }
 
     /** Pictures really are made: LSFG waits for the user's file. */
     val making get() = made != 0 && (made != LSFG || Lossless.there)
 
     /** There is nothing to do; what only counts together with something else does not matter. */
-    val idle get() = !making && copy(made = 0, times = 2, detail = 80, model = 0, sharpness = 50) == Look()
+    val idle get() = !making && copy(made = 0, times = 2, detail = 80, model = 0, sharpness = 50, own = false) == Look()
 
     /** The screen effects that are on, by name. */
     val effects get() = EFFECTS.filterIndexed { i, _ -> listOf(fxaa, hdr, crt, ntsc, toon)[i] }.toSet()
@@ -81,6 +87,7 @@ data class Look(
                 o.optBoolean("hdr"), o.optBoolean("fxaa"), o.optBoolean("toon"), o.optBoolean("crt"), o.optBoolean("ntsc"),
                 o.optInt("brightness"), o.optInt("contrast"), o.optInt("gamma", d.gamma), o.optInt("saturation", d.saturation),
                 o.optInt("made").coerceIn(0, 2), o.optInt("times", d.times).coerceIn(2, 4), o.optInt("detail", d.detail).coerceIn(25, 100), o.optInt("model").coerceIn(0, 2),
+                o.optBoolean("own"),
             )
         }
     }

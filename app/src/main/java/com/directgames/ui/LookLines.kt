@@ -95,10 +95,16 @@ fun VsyncPick(v: Int, set: (Int) -> Unit) = Pick("Vsync", named(GameEntry.VSYNC)
 
 /** Shape (null: it cannot be chosen), enlargement, screen effects and colours. */
 @Composable
-fun PictureLines(shape: Int?, look: Look, setShape: (Int) -> Unit, set: (Look) -> Unit) {
+fun PictureLines(shape: Int?, look: Look, setShape: (Int) -> Unit, asSettings: Boolean = false, set: (Look) -> Unit) {
     if (shape != null) Pick("Shape", named(GameEntry.SHAPES), shape) { setShape(it) }
-    Pick("Upscaling", Look.SCALING.map { (id, name) -> Option(name, id) }, look.scaling) { set(look.copy(scaling = it)) }
-    if (look.scaling in Look.SHARPENING) Pick("Sharpness", percents(0, 25, 50, 75, 100), look.sharpness) { set(look.copy(sharpness = it)) }
+    val shown = look.general()
+    // A game's options can give it back to Settings.
+    val back = if (asSettings && Settings.xmb) listOf(Option("As in Settings", -1, Look.SCALING[Settings.upscaler])) else emptyList()
+    val follows = back.isNotEmpty() && !look.own && look.scaling == 0 && look.sharpness == Look().sharpness
+    Pick("Upscaling", back + Look.SCALING.map { (id, name) -> Option(name, id) }, if (follows) -1 else shown.scaling) {
+        set(if (it == -1) look.copy(scaling = 0, sharpness = Look().sharpness, own = false) else look.copy(scaling = it, sharpness = shown.sharpness, own = true))
+    }
+    if (shown.scaling in Look.SHARPENING) Pick("Sharpness", percents(0, 25, 50, 75, 100), shown.sharpness) { set(look.copy(scaling = shown.scaling, sharpness = it, own = true)) }
     PickSome("Screen effects", Look.EFFECTS.map { Option(it, it) }, look.effects) { set(look.switch(it)) }
     Pick("Sharpen", percents(0, 25, 50, 75, 100, off = true), look.sharpen) { set(look.copy(sharpen = it)) }
     Pick("Smooth colours", percents(0, 50, 100, 150, 200, off = true), look.deband) { set(look.copy(deband = it)) }

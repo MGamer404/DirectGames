@@ -748,7 +748,7 @@ class GameActivity : PlayScreen() {
         val made = if (g.look.made == Look.LSFG && shaders == null) 0 else g.look.made
         val driver = Components.chosen(PartType.DRIVER, g.lookDriver ?: g.parts[PartType.DRIVER])
         PackedPictures.here(g)
-        Screen.look(g.look.values(made), shaders?.path, driver?.let { Components.driverFile(it.dir) }?.path)
+        Screen.look(g.look.general().values(made), shaders?.path, driver?.let { Components.driverFile(it.dir) }?.path)
     }
 
     /** Takes the user's Lossless.dll in, which needs a few seconds; LSFG then starts by itself. */

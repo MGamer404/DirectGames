@@ -194,6 +194,28 @@ class MenuTest {
         assertTrue("held: $limit", limit!! < 60)
     }
 
+    @Test fun `a game without an upscaler of its own follows Settings`() {
+        com.directgames.core.Paths.init(ApplicationProvider.getApplicationContext<android.app.Application>().apply { applicationInfo.nativeLibraryDir = "/tmp" })
+        val settings = com.directgames.core.Settings
+        try {
+            settings.xmb = true; settings.upscaler = 8; settings.sharpness = 75
+            assertEquals(8 to 75, look.general().let { it.scaling to it.sharpness })
+            open(touch = true) { com.directgames.ui.PictureLines(0, look, {}, asSettings = true) { look = it } }
+            fun tap(t: String) { rule.onNodeWithText(t).performScrollTo().performClick(); rule.waitForIdle() }
+            tap("Upscaling"); 
+            // Other lines say "Off" too; the open list's comes first.
+            rule.onAllNodesWithText("Off")[0].performClick(); rule.waitForIdle()
+            assertEquals(0 to true, look.general().scaling to look.own)
+            tap("Upscaling"); tap("As in Settings")
+            assertEquals(Look(), look)
+            tap("Sharpness"); tap("25 %")
+            assertEquals(Look(scaling = 8, sharpness = 25, own = true), look)
+            // The other look has no such setting.
+            settings.xmb = false
+            assertEquals(0, Look().general().scaling)
+        } finally { settings.upscaler = 0; settings.sharpness = 50; settings.xmb = true }
+    }
+
     @Test fun `choosing changes the line and closes the list`() {
         picture()
         press(Key.DirectionDown); press(Key.Enter); press(Key.DirectionDown); press(Key.Enter)
